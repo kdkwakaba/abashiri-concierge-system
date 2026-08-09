@@ -84,11 +84,11 @@ jobs:
         run: |
           az deployment group what-if --name "abashiri-$AZURE_ENV_NAME-$IMAGE_TAG" \
             --resource-group "$AZURE_RESOURCE_GROUP" --template-file infra/main.bicep \
-            --parameters "@infra/$AZURE_ENV_NAME.bicepparam" \
+            --parameters "infra/$AZURE_ENV_NAME.bicepparam" \
               apiImage="$REGISTRY/abashiri-concierge-system/api:$IMAGE_TAG" \
               webImage="$REGISTRY/abashiri-concierge-system/web:$IMAGE_TAG"
           az deployment group create --name "abashiri-$AZURE_ENV_NAME-$IMAGE_TAG" \
             --resource-group "$AZURE_RESOURCE_GROUP" --template-file infra/main.bicep \
-            --parameters "@infra/$AZURE_ENV_NAME.bicepparam" \
+            --parameters "infra/$AZURE_ENV_NAME.bicepparam" \
               apiImage="$REGISTRY/abashiri-concierge-system/api:$IMAGE_TAG" \
               webImage="$REGISTRY/abashiri-concierge-system/web:$IMAGE_TAG"
