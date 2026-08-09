@@ -14,7 +14,7 @@ class ItineraryPlanner:
     def __init__(self, spots: list[Spot]) -> None:
         self._spots = spots
 
-    def plan(self, request: TripRequest) -> Itinerary:
+    def plan(self, request: TripRequest, preferred_spot_id: str | None = None) -> Itinerary:
         excluded: list[ExcludedCandidate] = []
         candidates: list[Spot] = []
         for spot in self._spots:
@@ -28,17 +28,23 @@ class ItineraryPlanner:
 
         meal_candidates = [spot for spot in candidates if "food" in spot.categories]
         candidates = [spot for spot in candidates if "food" not in spot.categories]
-        candidates.sort(key=lambda spot: self._score(spot, request), reverse=True)
+        candidates.sort(
+            key=lambda spot: (
+                spot.id == (preferred_spot_id or request.preferred_spot_id),
+                self._score(spot, request),
+            ),
+            reverse=True,
+        )
         current_time = request.start_at
         total_cost = 0
         items: list[ItineraryItem] = []
-        alternatives: list[Spot] = []
+        alternatives: list[ItineraryItem] = []
         meal_target = self._meal_target(request, current_time)
         meal_scheduled = False
         visits_on_day = 0
         for spot in candidates:
             if current_time.date() > request.end_at.date():
-                alternatives.append(spot)
+                self._add_alternative(alternatives, spot, request)
                 continue
             daily_closing = min(
                 request.end_at,
@@ -56,7 +62,7 @@ class ItineraryPlanner:
                     current_time.date() + timedelta(days=1), time(9, 0), tzinfo=current_time.tzinfo
                 )
                 if next_day > request.end_at:
-                    alternatives.append(spot)
+                    self._add_alternative(alternatives, spot, request)
                     continue
                 current_time = next_day
                 meal_target = self._meal_target(request, current_time)
@@ -73,7 +79,7 @@ class ItineraryPlanner:
                 > meal_target
             ):
                 meal_item = self._schedule_meal(
-                    meal_candidates, request, current_time, total_cost, meal_target
+                    meal_candidates, request, current_time, total_cost, meal_target, excluded
                 )
                 if meal_item is not None:
                     items.append(meal_item)
@@ -91,6 +97,7 @@ class ItineraryPlanner:
                 finish = arrival + timedelta(minutes=spot.visit_minutes)
             if finish > closing:
                 excluded.append(self._excluded(spot, "営業時間内に見学を完了できません"))
+                continue
             elif finish > daily_closing:
                 next_day = datetime.combine(
                     current_time.date() + timedelta(days=1), time(9, 0), tzinfo=current_time.tzinfo
@@ -135,7 +142,7 @@ class ItineraryPlanner:
 
         if meal_target is not None and not meal_scheduled and len(items) < 3:
             meal_item = self._schedule_meal(
-                meal_candidates, request, current_time, total_cost, meal_target
+                meal_candidates, request, current_time, total_cost, meal_target, excluded
             )
             if meal_item is not None:
                 items.append(meal_item)
@@ -160,6 +167,34 @@ class ItineraryPlanner:
             ],
         )
 
+    def _add_alternative(
+        self, alternatives: list[ItineraryItem], spot: Spot, request: TripRequest
+    ) -> None:
+        if any(item.spot.id == spot.id for item in alternatives):
+            return
+        alternative = self._replacement_item(spot, request)
+        if alternative is not None:
+            alternatives.append(alternative)
+
+    def _replacement_item(self, spot: Spot, request: TripRequest) -> ItineraryItem | None:
+        travel_minutes = self._travel_minutes(request.travel_modes)
+        arrival = request.start_at + timedelta(minutes=travel_minutes)
+        opening = datetime.combine(arrival.date(), spot.open_time, tzinfo=arrival.tzinfo)
+        closing = datetime.combine(arrival.date(), spot.close_time, tzinfo=arrival.tzinfo)
+        arrival = max(arrival, opening)
+        finish = arrival + timedelta(minutes=spot.visit_minutes)
+        if finish > closing or finish > request.end_at or spot.price_yen > request.budget_yen:
+            return None
+        return ItineraryItem(
+            spot=spot,
+            start_at=arrival,
+            end_at=finish,
+            travel_minutes=travel_minutes,
+            travel_minutes_by_mode=self._travel_minutes_by_mode(),
+            kind="visit",
+            selection_reason="旅程の観光先と入れ替えても、営業時間・予算・移動時間の条件を満たします。",
+        )
+
     def _schedule_meal(
         self,
         candidates: list[Spot],
@@ -167,6 +202,7 @@ class ItineraryPlanner:
         current_time: datetime,
         total_cost: int,
         target: datetime,
+        excluded: list[ExcludedCandidate],
     ) -> ItineraryItem | None:
         for spot in candidates:
             if spot.meal_tags & request.avoided_meal_tags:
@@ -177,9 +213,12 @@ class ItineraryPlanner:
             closing = datetime.combine(arrival.date(), spot.close_time, tzinfo=arrival.tzinfo)
             arrival = max(arrival, opening)
             finish = arrival + timedelta(minutes=spot.visit_minutes)
+            if finish > closing:
+                if not any(candidate.spot_id == spot.id for candidate in excluded):
+                    excluded.append(self._excluded(spot, "営業時間内に食事を完了できません"))
+                continue
             if (
-                finish <= closing
-                and finish <= request.end_at
+                finish <= request.end_at
                 and total_cost + spot.price_yen <= request.budget_yen
             ):
                 return ItineraryItem(

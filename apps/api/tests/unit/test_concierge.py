@@ -81,7 +81,9 @@ def test_extract_uses_foundry_responses_api(monkeypatch: pytest.MonkeyPatch) -> 
                             "numeric values and empty arrays for unavailable lists. "
                             "Express hours in local 24-hour time. Extract a named "
                             "departure location when given; otherwise use null. Count "
-                            "adults and children separately, and preserve stated age ranges."
+                                "adults and children separately. Express age ranges in "
+                                "Japanese, for example 20代前半 and 小学生; never return "
+                                "English age-range labels."
                         ),
                     }
                 ],

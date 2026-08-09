@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import datetime, time
 
-from abashiri.domain.models import PartyMember, TravelMode, TripRequest
+from abashiri.domain.models import PartyMember, Source, Spot, TravelMode, TripRequest
 from abashiri.planning.itinerary_planner import ItineraryPlanner
 from abashiri.providers.mock_catalog import list_spots
 
@@ -76,6 +76,45 @@ def test_planner_moves_to_next_day_after_three_visits() -> None:
     ]
 
 
+def test_planner_returns_detailed_replacement_candidates() -> None:
+    spot = list_spots()[0]
+    spots = [spot.model_copy(update={"id": f"alternative-{index}"}) for index in range(4)]
+    request = TripRequest(
+        message="1日で観光したい",
+        start_at=datetime(2026, 8, 6, 9, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        interests=set(),
+    )
+
+    itinerary = ItineraryPlanner(spots).plan(request)
+
+    assert len(itinerary.alternatives) == 1
+    alternative = itinerary.alternatives[0]
+    assert alternative.spot.id == "alternative-3"
+    assert alternative.start_at < alternative.end_at
+    assert alternative.travel_minutes_by_mode == {
+        TravelMode.WALK: 20,
+        TravelMode.CAR: 12,
+    }
+    assert "入れ替えても" in alternative.selection_reason
+
+
+def test_planner_includes_the_selected_replacement_candidate() -> None:
+    spot = list_spots()[0]
+    spots = [spot.model_copy(update={"id": f"alternative-{index}"}) for index in range(4)]
+    request = TripRequest(
+        message="1日で観光したい",
+        start_at=datetime(2026, 8, 6, 9, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        interests=set(),
+        preferred_spot_id="alternative-3",
+    )
+
+    itinerary = ItineraryPlanner(spots).plan(request)
+
+    assert "alternative-3" in {item.spot.id for item in itinerary.items}
+
+
 def test_planner_scores_activities_for_multiple_adults() -> None:
     activity = list_spots()[0].model_copy(update={"categories": {"activity"}})
     request = TripRequest(
@@ -87,3 +126,33 @@ def test_planner_scores_activities_for_multiple_adults() -> None:
     )
 
     assert ItineraryPlanner._score(activity, request) == 2
+
+
+def test_planner_excludes_a_restaurant_that_cannot_finish_before_closing() -> None:
+    restaurant = Spot(
+        id="closing-soon-restaurant",
+        name="営業時間終了間際の食堂",
+        description="閉店時刻が近い飲食店です。",
+        categories={"food"},
+        open_time=time(11, 0),
+        close_time=time(17, 0),
+        visit_minutes=60,
+        price_yen=1200,
+        source=Source(
+            name="テスト",
+            url="https://example.com",
+            retrieved_at=datetime(2026, 8, 6, 9, 0),
+        ),
+    )
+    request = TripRequest(
+        message="夕食を食べたい",
+        start_at=datetime(2026, 8, 6, 16, 30),
+        end_at=datetime(2026, 8, 6, 19, 0),
+        travel_modes={TravelMode.WALK},
+        interests={"food"},
+    )
+
+    itinerary = ItineraryPlanner([restaurant]).plan(request)
+
+    assert all(item.spot.id != restaurant.id for item in itinerary.items)
+    assert any(candidate.spot_id == restaurant.id for candidate in itinerary.excluded)

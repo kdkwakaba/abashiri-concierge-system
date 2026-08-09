@@ -28,7 +28,28 @@ const itinerary = {
       kind: "visit",
       selection_reason: "流氷を見たいという希望に合うため選びました。",
     }],
-    alternatives: [],
+    alternatives: [{
+      spot: {
+        id: "tentozan-observatory",
+        name: "天都山展望台",
+        description: "網走湖とオホーツク海を望む展望スポットです。",
+        source: {
+          name: "網走観光協会",
+          url: "https://www.abashiri.jp/",
+          retrieved_at: "2026-08-01T09:00:00",
+          needs_confirmation: false,
+        },
+      },
+      start_at: "2026-08-06T10:25:00",
+      end_at: "2026-08-06T11:00:00",
+      travel_minutes: 25,
+      travel_minutes_by_mode: {
+        walk: 20,
+        car: 12,
+      },
+      kind: "visit",
+      selection_reason: "旅程の観光先と入れ替えても、営業時間・予算・移動時間の条件を満たします。",
+    }],
     excluded: [],
     total_cost_yen: 1000,
     summary: "条件に合う旅程を作成しました。",
@@ -46,9 +67,34 @@ describe("App", () => {
   it("renders the concierge request form", () => {
     render(<App />);
 
-    expect(screen.getByRole("heading", { name: "今日の網走を、無理なく巡る。" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "提案を作る" })).toBeEnabled();
-    expect(screen.getByPlaceholderText("今、網走駅にいます。18時までに駅へ戻りたいです。車はありません。網走らしい景色と食事を楽しみたいです。")).toHaveValue("");
+    expect(screen.getByRole("heading", { name: "海のそばで、あなたの時間をほどく。" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "旅の相談をはじめる" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "AIに旅を相談する" })).toBeEnabled();
+    expect(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。")).toHaveValue("");
+    expect(screen.queryByRole("heading", { name: "旅のしおり" })).not.toBeInTheDocument();
+  });
+
+  it("moves focus to the request after starting from the hero", () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "旅の相談をはじめる" }));
+
+    expect(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。")).toHaveFocus();
+  });
+
+  it("shows the AI review state while waiting for an itinerary", async () => {
+    let resolveResponse: (response: Response) => void;
+    vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise((resolve) => { resolveResponse = resolve; }));
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), {
+      target: { value: "流氷を見たいです" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "AIに旅を相談する" }));
+
+    expect(await screen.findByRole("heading", { name: "AIが旅を検討中です" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveClass("loading-overlay");
+    resolveResponse!(new Response(`event: itinerary\ndata: ${JSON.stringify(itinerary)}\n\n`, { status: 200 }));
   });
 
   it("shows an itinerary returned by the API", async () => {
@@ -58,10 +104,10 @@ describe("App", () => {
     ));
     render(<App />);
 
-    fireEvent.change(screen.getByLabelText("行きたいこと、使える時間、移動手段"), {
+    fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), {
       target: { value: "流氷を見たいです" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "提案を作る" }));
+    fireEvent.click(screen.getByRole("button", { name: "AIに旅を相談する" }));
 
     await waitFor(() => expect(screen.getByRole("heading", { name: "オホーツク流氷館" })).toBeInTheDocument());
     expect(fetchMock).toHaveBeenCalledWith(
@@ -69,6 +115,38 @@ describe("App", () => {
       expect.objectContaining({ body: JSON.stringify({ message: "流氷を見たいです" }) }),
     );
     expect(screen.getByText("条件に合う旅程を作成しました。")).toBeInTheDocument();
-    expect(screen.getByText("観光・移動目安: 徒歩 約20分 / 車 約12分")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "旅のしおり" })).toBeInTheDocument();
+    expect(screen.getAllByText("移動目安: 徒歩 約20分 / 車 約12分")).toHaveLength(2);
+    expect(screen.getByRole("heading", { name: "入れ替え候補" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "天都山展望台" })).toBeInTheDocument();
+    expect(screen.getByText("旅程の観光先と入れ替えても、営業時間・予算・移動時間の条件を満たします。")).toBeInTheDocument();
+  });
+
+  it("sends the selected replacement candidate when replanning", async () => {
+    const replanned = {
+      ...itinerary,
+      request: { preferred_spot_id: "tentozan-observatory" },
+      itinerary: { ...itinerary.itinerary, items: itinerary.itinerary.alternatives },
+      diff: { added_spot_ids: ["tentozan-observatory"], removed_spot_ids: ["drift-ice-museum"], agent_recommendations: [] },
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(`event: itinerary\ndata: ${JSON.stringify(itinerary)}\n\n`, { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(replanned), { status: 200 }));
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), {
+      target: { value: "流氷を見たいです" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "AIに旅を相談する" }));
+    await screen.findByRole("heading", { name: "天都山展望台" });
+
+    fireEvent.click(screen.getByRole("button", { name: "この候補に入れ替える" }));
+    fireEvent.click(screen.getByRole("button", { name: "この条件で見直す" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("/api/conversations/replan"),
+      expect.objectContaining({ body: expect.stringContaining('"replacement_spot_id":"tentozan-observatory"') }),
+    ));
+    expect(screen.getAllByRole("heading", { name: "天都山展望台" })).not.toHaveLength(0);
   });
 });

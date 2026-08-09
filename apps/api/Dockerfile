@@ -1,4 +1,4 @@
-ARG API_BASE_IMAGE=abashiri-shared-images.azurecr.io/base/python:3.11-slim
+ARG API_BASE_IMAGE=python:3.11-slim
 FROM ${API_BASE_IMAGE} AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

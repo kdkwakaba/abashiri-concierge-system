@@ -1,5 +1,5 @@
-ARG NODE_BASE_IMAGE=abashiri-shared-images.azurecr.io/base/node:22-alpine
-ARG NGINX_BASE_IMAGE=abashiri-shared-images.azurecr.io/base/nginx-unprivileged:1.27-alpine
+ARG NODE_BASE_IMAGE=node:24-alpine
+ARG NGINX_BASE_IMAGE=nginxinc/nginx-unprivileged:1.27-alpine
 FROM ${NODE_BASE_IMAGE} AS build
 
 WORKDIR /app

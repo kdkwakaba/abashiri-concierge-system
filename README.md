@@ -52,33 +52,50 @@ az bicep build --file infra/main.bicep
 az deployment group what-if --resource-group <resource-group> --template-file infra/main.bicep --parameters @infra/dev.bicepparam
 ```
 
-### Azure Developer CLI environments
+## Deployment
 
-`dev`、`staging`、`prod`はそれぞれ別のリソースグループとAzureリソース群を使用します。`.azure/`はローカル状態のためGitへ追加しません。
+`dev`、`staging`、`prod`はそれぞれ別のリソースグループとAzureリソース群を使用します。現在の開発環境は`rg-dev`、リージョンは`japaneast`です。`dev`はBasic ACR・スケールゼロを許可し、`staging`/`prod`はStandard ACRを使用します。`.azure/`はローカル状態のためGitへ追加しません。
+
+DockerfileはDocker Hubの `python:3.11-slim`、`node:24-alpine`、`nginxinc/nginx-unprivileged:1.27-alpine` をベースイメージとして使用します。各環境のBicepデプロイがその環境専用のACR（例: `abashiridevacr`）を作成し、GitHub Actionsはビルド済みのAPI/WebイメージだけをそのACRへ公開します。GitHub OIDC IDには対象環境のACRに対する`AcrPush`が必要です。
+
+### 1. Create an environment
+
+各環境の初回作成は、対応する`.bicepparam`を使って行います。次の例は`staging`です。`dev`では`environmentName=dev`、リソースグループ`rg-dev`、`prod`では`environmentName=prod`へ読み替えます。
 
 ```powershell
-azd env new dev
+$environment = 'staging'
+$resourceGroup = "rg-abashiri-$environment"
+$location = 'japaneast'
+
+az group create --name $resourceGroup --location $location
+az deployment group what-if --name "abashiri-$environment-bootstrap" --resource-group $resourceGroup --template-file infra/main.bicep --parameters "@infra/$environment.bicepparam"
+az deployment group create --name "abashiri-$environment-bootstrap" --resource-group $resourceGroup --template-file infra/main.bicep --parameters "@infra/$environment.bicepparam"
+```
+
+初回作成ではコンテナを作成するために暫定のquickstartイメージを使用します。アプリを利用する前に、必ず次節の不変イメージを指定したデプロイを実行してください。FoundryモデルまたはAzure Mapsが対象リージョンで利用できない場合は、初回作成前にリージョンまたはモデル設定を見直します。
+
+ローカルでazd環境を管理する場合は、Bicepパラメーターも明示的に設定します。
+
+```powershell
+azd env new staging
 azd env set AZURE_LOCATION japaneast
-azd env set AZURE_RESOURCE_GROUP rg-abashiri-dev
+azd env set AZURE_RESOURCE_GROUP rg-abashiri-staging
 azd env set AZURE_SUBSCRIPTION_ID <subscription-id>
-azd provision
+azd env config set infra.parameters.environmentName staging
 ```
 
-`staging`および`prod`も同じ手順で環境名とリソースグループを変えて作成します。初回の環境作成はGitHub Actionsの`Bootstrap environment`ワークフローからも実行できます。
+### 2. Deploy the application
 
-### Shared images and continuous deployment
+`main`へのpush、または`Deploy dev`の手動実行で`rg-dev`へデプロイします。GitHub-hosted Linux runnerが`linux/amd64`イメージをビルドし、環境別ACRへGit SHAタグで公開した後、Bicepの`apiImage`と`webImage`へ同じ不変タグを渡します。Docker Desktopは不要です。
 
-ベースイメージは環境別ACRではなく、共有ACRだけで管理します。共有ACRは一度だけ作成します。
+GitHub OIDCは`azd pipeline config --provider github --environment dev`で構成できます。対象IDには`rg-dev`のデプロイ権限と`abashiridevacr`の`AcrPush`を割り当てます。staging/prodは初回作成のみで、イメージ昇格の自動化は含めていません。
+
+手動で環境イメージを更新する場合は、対象環境のACRへAPI/Webイメージを公開した後、次のようにwhat-ifを通して適用します。
 
 ```powershell
-az deployment group create --resource-group <shared-resource-group> --template-file infra/shared-base-images.bicep --parameters registryName=<globally-unique-registry-name>
+az deployment group what-if --name abashiri-staging-release --resource-group rg-abashiri-staging --template-file infra/main.bicep --parameters @infra/staging.bicepparam apiImage=<staging-acr>/abashiri-concierge-system/api:<git-sha> webImage=<staging-acr>/abashiri-concierge-system/web:<git-sha>
+az deployment group create --name abashiri-staging-release --resource-group rg-abashiri-staging --template-file infra/main.bicep --parameters @infra/staging.bicepparam apiImage=<staging-acr>/abashiri-concierge-system/api:<git-sha> webImage=<staging-acr>/abashiri-concierge-system/web:<git-sha>
 ```
-
-GitHubリポジトリVariablesに`AZURE_CLIENT_ID`、`AZURE_TENANT_ID`、`AZURE_SUBSCRIPTION_ID`、共有ACR名の`AZURE_SHARED_BASE_IMAGES_REGISTRY`を設定した後、`Publish shared base images`ワークフローでPython、Node、Nginxのバージョン固定済みベースイメージを取り込みます。GitHub ActionsのOIDC IDには共有ACRへの`AcrPull`、各環境ACRへの`AcrPush`と環境リソースグループへのデプロイ権限が必要です。
-
-`azd pipeline config`でGitHub OIDCのパイプライン認証を構成できます。既存のワークフローでは`main`へのマージ時に`dev`だけをデプロイします。各ビルドはGit SHAタグと`linux/amd64`を使用するため、開発PCのOSアーキテクチャやDocker Desktopに依存しません。staging/prodは初期作成のみで、自動昇格は意図的に含めていません。
-
-デプロイ前に、対象リージョンでFoundryモデルとAzure Mapsの利用可否を確認します。アプリ用イメージは環境別ACRへ公開され、Bicepの`apiImage`と`webImage`には不変のSHAタグが指定されます。
 
 ## Demo and operations
 

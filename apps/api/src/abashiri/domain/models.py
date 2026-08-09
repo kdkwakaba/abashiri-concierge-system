@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, time
 from enum import StrEnum
 from typing import Literal
@@ -44,6 +45,30 @@ class PartyMember(BaseModel):
     count: int = Field(gt=0)
     age_range: str | None = None
 
+    @field_validator("age_range")
+    @classmethod
+    def normalize_age_range(cls, age_range: str | None) -> str | None:
+        if age_range is None:
+            return None
+
+        normalized = age_range.strip().casefold()
+        translations = {
+            "elementary school": "小学生",
+            "elementary school student": "小学生",
+            "preschool": "未就学児",
+        }
+        if normalized in translations:
+            return translations[normalized]
+
+        age_match = re.fullmatch(r"(early|late)\s+(\d{1,2})s", normalized)
+        if age_match:
+            period, decade = age_match.groups()
+            return f"{decade}代{'前半' if period == 'early' else '後半'}"
+        decade_match = re.fullmatch(r"(\d{1,2})s", normalized)
+        if decade_match:
+            return f"{decade_match.group(1)}代"
+        return age_range.strip()
+
 
 class TripRequest(BaseModel):
     message: str = Field(min_length=1)
@@ -59,6 +84,7 @@ class TripRequest(BaseModel):
     visited_spot_ids: set[str] = Field(default_factory=set)
     avoided_meal_tags: set[str] = Field(default_factory=set)
     interests: set[str] = Field(default_factory=set)
+    preferred_spot_id: str | None = None
 
     @field_validator("end_at")
     @classmethod
@@ -91,7 +117,7 @@ class ItineraryItem(BaseModel):
 
 class Itinerary(BaseModel):
     items: list[ItineraryItem]
-    alternatives: list[Spot]
+    alternatives: list[ItineraryItem]
     excluded: list[ExcludedCandidate]
     total_cost_yen: int
     summary: str
@@ -121,6 +147,7 @@ class AgentRecommendation(BaseModel):
 class ReplanRequest(BaseModel):
     request: TripRequest
     update_message: str = Field(min_length=1)
+    replacement_spot_id: str | None = None
 
 
 class ReplanningDiff(BaseModel):

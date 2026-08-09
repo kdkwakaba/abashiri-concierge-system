@@ -25,11 +25,18 @@ class Replanner:
         interests = set(replan_request.request.interests)
         if prefer_indoor:
             interests.add("indoor")
+        preferred_spot_id = (
+            replan_request.replacement_spot_id or replan_request.request.preferred_spot_id
+        )
         request = replan_request.request.model_copy(
-            update={"avoided_meal_tags": avoid_tags, "interests": interests}
+            update={
+                "avoided_meal_tags": avoid_tags,
+                "interests": interests,
+                "preferred_spot_id": preferred_spot_id,
+            }
         )
         old_plan = self._planner.plan(replan_request.request)
-        new_plan = self._planner.plan(request)
+        new_plan = self._planner.plan(request, preferred_spot_id)
         issues = self._validator.validate(new_plan, request)
         if issues:
             raise ValueError("; ".join(issues))
