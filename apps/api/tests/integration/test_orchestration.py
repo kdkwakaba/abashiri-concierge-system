@@ -1,0 +1,39 @@
+from datetime import datetime
+
+from abashiri.domain.models import ReplanRequest, TravelMode, TripRequest
+from abashiri.services.trip_service import TripService
+
+
+def test_rain_replan_only_selects_weather_safety_and_prefers_indoor() -> None:
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 13, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.TRANSIT},
+        interests={"view"},
+    )
+
+    result = TripService().replan(
+        ReplanRequest(request=request, update_message="雨が降ってきました")
+    )
+
+    assert [recommendation.agent for recommendation in result.diff.agent_recommendations] == [
+        "weather_safety"
+    ]
+    assert "indoor" in result.request.interests
+
+
+def test_food_replan_keeps_unrelated_conditions_and_excludes_seafood() -> None:
+    request = TripRequest(
+        message="食事を楽しみたい",
+        start_at=datetime(2026, 8, 6, 13, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.TRANSIT},
+        interests={"food"},
+    )
+
+    result = TripService().replan(ReplanRequest(request=request, update_message="生ものが苦手です"))
+
+    assert result.request.travel_modes == {TravelMode.TRANSIT}
+    assert "seafood" in result.request.avoided_meal_tags
+    assert all(item.spot.id != "ryuhyo-kaido" for item in result.itinerary.items)

@@ -1,0 +1,107 @@
+import json
+import logging
+import ssl
+from datetime import UTC, datetime, time
+from urllib.request import Request, urlopen
+
+import truststore
+
+from abashiri.domain.models import Source, Spot
+from abashiri.providers.cached import TtlCache
+
+logger = logging.getLogger(__name__)
+
+class VisitAbashiriProvider:
+    """Build a broad, current catalogue from Abashiri Tourism Association listings."""
+
+    _base_url = "https://visit-abashiri.jp"
+    _categories = {
+        "scenery": ("view", "nature", 45, 0, False),
+        "culture": ("culture", "museum", 75, 500, True),
+        "play": ("activity", "unique experiences", 60, 1500, False),
+        "meal": ("food", "restaurant", 60, 1800, True),
+    }
+
+    def __init__(self) -> None:
+        self._cache: TtlCache[list[Spot]] = TtlCache(ttl_seconds=21600)
+
+    def list_spots(self) -> list[Spot]:
+        return self._cache.get_or_load("visit-abashiri-listings", self._load_spots)
+
+    def _load_spots(self) -> list[Spot]:
+        spots: list[Spot] = []
+        seen_ids: set[str] = set()
+        for category, details in self._categories.items():
+            category_name, secondary_category, visit_minutes, price_yen, indoor = details
+            try:
+                listings = self._fetch_catalog(category)
+            except OSError as error:
+                logger.warning("Unable to load Visit Abashiri %s listing: %s", category, error)
+                continue
+            for listing in listings:
+                permalink = listing.get("spotPermalink", "")
+                name = listing.get("spotName", "").strip()
+                if not permalink or not name:
+                    continue
+                spot_id = f"visit-abashiri-{category}-{permalink.rsplit('/', 1)[-1][:-5]}"
+                if spot_id in seen_ids:
+                    continue
+                seen_ids.add(spot_id)
+                description = self._engaging_description(
+                    category, name, listing.get("spotHeading", "").strip()
+                )
+                meal_tags = self._meal_tags(f"{name} {description} {listing.get('spotGenre', '')}")
+                spots.append(
+                    Spot(
+                        id=spot_id,
+                        name=name,
+                        description=description,
+                        categories={category_name, secondary_category},
+                        open_time=time(11, 0) if category == "meal" else time(9, 0),
+                        close_time=time(21, 0) if category == "meal" else time(17, 0),
+                        visit_minutes=visit_minutes,
+                        price_yen=price_yen,
+                        indoor=indoor,
+                        meal_tags=meal_tags,
+                        source=Source(
+                            name="網走観光協会 おいしいまち網走",
+                            url=f"{self._base_url}{permalink}",
+                            retrieved_at=datetime.now(UTC),
+                            needs_confirmation=True,
+                        ),
+                    )
+                )
+        return spots
+
+    @staticmethod
+    def _fetch_catalog(category: str) -> list[dict[str, str]]:
+        data = VisitAbashiriProvider._fetch_json(
+            f"{VisitAbashiriProvider._base_url}/js/spot/{category}.json"
+        )
+        return data if isinstance(data, list) else []
+
+    @staticmethod
+    def _meal_tags(text: str) -> set[str]:
+        normalized = text.casefold()
+        seafood_words = ("seafood", "sushi", "crab", "scallop", "fish", "寿司", "海鮮", "カニ")
+        return {"seafood"} if any(word in normalized for word in seafood_words) else set()
+
+    @staticmethod
+    def _engaging_description(category: str, name: str, heading: str) -> str:
+        invitation = {
+            "scenery": "季節と時間で表情を変える網走らしい景色を、ゆっくり五感で味わえる場所です。",
+            "culture": "網走にしかない歴史と文化に触れ、旅の記憶に残る発見を持ち帰れます。",
+            "play": "その土地ならではの体験を通じて、眺めるだけではない網走の魅力を感じられます。",
+            "meal": (
+                "土地の恵みを味わいながら、次の目的地への期待をふくらませる"
+                "食事のひとときです。"
+            ),
+        }[category]
+        return f"{heading or f'{name}は網走観光協会掲載のおすすめです。'} {invitation}"
+
+    @staticmethod
+    def _fetch_json(url: str) -> object:
+        ssl_context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        request = Request(url, headers={"User-Agent": "AbashiriConcierge/1.0"})
+        with urlopen(request, timeout=10, context=ssl_context) as response:  # noqa: S310
+            return json.loads(response.read().decode("utf-8"))

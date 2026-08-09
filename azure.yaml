@@ -1,0 +1,23 @@
+name: abashiri-concierge-system
+metadata:
+  template: abashiri-concierge-system@0.1.0
+infra:
+  provider: bicep
+  path: infra
+services:
+  api:
+    project: apps/api
+    host: containerapp
+    language: python
+    resourceName: abashiri-${AZURE_ENV_NAME}-api
+    docker:
+      path: Dockerfile
+      registry: ${AZURE_CONTAINER_REGISTRY_ENDPOINT}
+  web:
+    project: apps/web
+    host: containerapp
+    language: js
+    resourceName: abashiri-${AZURE_ENV_NAME}-web
+    docker:
+      path: Dockerfile
+      registry: ${AZURE_CONTAINER_REGISTRY_ENDPOINT}

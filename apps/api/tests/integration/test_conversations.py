@@ -1,0 +1,61 @@
+import pytest
+from abashiri.agents.concierge import FoundryConnectionError
+from abashiri.api.routes.conversations import service
+from abashiri.main import app
+from fastapi.testclient import TestClient
+
+client = TestClient(app)
+
+
+def test_conversation_returns_a_timed_plan_and_explanations() -> None:
+    response = client.post(
+        "/api/conversations",
+        json={"message": "網走駅から車なしで、景色と食事を楽しみ、18時までに戻りたいです"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["request"]["travel_modes"] == ["transit", "walk"]
+    assert body["itinerary"]["items"]
+    assert body["itinerary"]["items"][0]["selection_reason"]
+    assert body["itinerary"]["items"][0]["spot"]["source"]["needs_confirmation"] is True
+    assert any(item["kind"] == "meal" for item in body["itinerary"]["items"])
+
+
+def test_conversation_stream_reports_progress_and_the_itinerary() -> None:
+    response = client.post(
+        "/api/conversations/stream",
+        json={"message": "網走らしい景色を見たいです"},
+    )
+
+    assert response.status_code == 200
+    assert "event: progress" in response.text
+    assert "event: itinerary" in response.text
+
+
+def test_conversation_replan_returns_the_same_display_contract() -> None:
+    initial = client.post("/api/conversations", json={"message": "景色を見たいです"}).json()
+
+    response = client.post(
+        "/api/conversations/replan",
+        json={"request": initial["request"], "update_message": "雨が降ってきました"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["missing_information"] == []
+    assert body["diff"]["agent_recommendations"][0]["agent"] == "weather_safety"
+
+
+def test_conversation_returns_bad_gateway_when_foundry_extraction_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail_create_plan(_: object) -> object:
+        raise FoundryConnectionError("unavailable")
+
+    monkeypatch.setattr(service, "create_plan", fail_create_plan)
+
+    response = client.post("/api/conversations", json={"message": "景色を見たいです"})
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "Foundry condition extraction is unavailable"}

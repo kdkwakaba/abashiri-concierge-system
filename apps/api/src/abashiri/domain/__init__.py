@@ -1,0 +1,1 @@
+"""Domain contracts for itinerary planning."""

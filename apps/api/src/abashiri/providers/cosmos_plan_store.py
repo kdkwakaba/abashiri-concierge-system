@@ -1,0 +1,45 @@
+import os
+from collections.abc import MutableMapping
+from uuid import uuid4
+
+from abashiri.domain.models import ConversationResponse
+
+
+class PlanStore:
+    """Persist plans in Cosmos when configured, otherwise retain them in memory."""
+
+    def __init__(self) -> None:
+        self._memory: MutableMapping[str, dict[str, object]] = {}
+        self._container = self._create_cosmos_container()
+
+    @staticmethod
+    def _create_cosmos_container() -> object | None:
+        endpoint = os.getenv("AZURE_COSMOS_ENDPOINT")
+        if not endpoint:
+            return None
+        try:
+            from azure.cosmos import CosmosClient
+            from azure.identity import DefaultAzureCredential
+
+            client = CosmosClient(endpoint, credential=DefaultAzureCredential())
+            database = client.get_database_client(os.getenv("AZURE_COSMOS_DATABASE", "concierge"))
+            return database.get_container_client("plans")
+        except Exception:  # noqa: BLE001
+            return None
+
+    def save(self, response: ConversationResponse) -> str:
+        plan_id = str(uuid4())
+        document = {
+            "id": plan_id,
+            "planId": plan_id,
+            "ttl": 86400,
+            **response.model_dump(mode="json"),
+        }
+        if self._container is None:
+            self._memory[plan_id] = document
+        else:
+            try:
+                self._container.upsert_item(document)  # type: ignore[union-attr]
+            except Exception:  # noqa: BLE001
+                self._memory[plan_id] = document
+        return plan_id

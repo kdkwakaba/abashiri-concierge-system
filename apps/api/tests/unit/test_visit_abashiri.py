@@ -1,0 +1,82 @@
+from datetime import datetime
+
+import pytest
+from abashiri.domain.models import TravelMode, TripRequest
+from abashiri.planning.itinerary_planner import ItineraryPlanner
+from abashiri.providers.visit_abashiri import VisitAbashiriProvider
+
+
+def test_visit_abashiri_provider_builds_spots_from_all_listing_categories(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_fetch(category: str) -> list[dict[str, str]]:
+        return [
+            {
+                "spotName": f"Sample {category} listing",
+                "spotHeading": f"Sample description for {category}",
+                "spotPermalink": f"/{category}/abc123.html",
+                "spotGenre": "Seafood" if category == "meal" else "",
+            }
+        ]
+
+    monkeypatch.setattr(VisitAbashiriProvider, "_fetch_catalog", staticmethod(fake_fetch))
+
+    spots = VisitAbashiriProvider().list_spots()
+
+    assert len(spots) == 4
+    assert {"food", "view", "culture", "activity"} <= {
+        category for spot in spots for category in spot.categories
+    }
+    assert all(spot.source.url.startswith("https://visit-abashiri.jp/") for spot in spots)
+
+
+def test_planner_reserves_a_meal_slot_when_the_trip_includes_lunch() -> None:
+    provider_spots = [
+        *[
+            _spot("view", index, 75, 0, {"view"})
+            for index in range(3)
+        ],
+        _spot("meal", 1, 60, 1800, {"food", "restaurant"}),
+    ]
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 10, 30),
+        end_at=datetime(2026, 8, 6, 15, 0),
+        travel_modes={TravelMode.WALK},
+        interests={"view"},
+    )
+
+    itinerary = ItineraryPlanner(provider_spots).plan(request)
+
+    meal_item = next(item for item in itinerary.items if item.kind == "meal")
+    assert meal_item.start_at.hour == 12
+    assert meal_item.selection_reason.startswith("食事時間を確保")
+
+
+def _spot(
+    category: str,
+    index: int,
+    visit_minutes: int,
+    price_yen: int,
+    categories: set[str],
+):
+    from datetime import time
+
+    from abashiri.domain.models import Source, Spot
+
+    return Spot(
+        id=f"{category}-{index}",
+        name=f"{category}-{index}",
+        description="test spot",
+        categories=categories,
+        open_time=time(9, 0),
+        close_time=time(21, 0),
+        visit_minutes=visit_minutes,
+        price_yen=price_yen,
+        source=Source(
+            name="test",
+            url="https://visit-abashiri.jp/en/",
+            retrieved_at=datetime(2026, 8, 8),
+            needs_confirmation=True,
+        ),
+    )
