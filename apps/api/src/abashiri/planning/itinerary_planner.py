@@ -81,11 +81,20 @@ class ItineraryPlanner:
                 and not meal_scheduled
                 and current_time < meal_target
                 and current_time
-                + timedelta(minutes=self._minimum_travel_minutes(current_spot, spot, request) + spot.visit_minutes)
+                + timedelta(
+                    minutes=self._minimum_travel_minutes(current_spot, spot, request)
+                    + spot.visit_minutes
+                )
                 > meal_target
             ):
                 meal_item = self._schedule_meal(
-                    meal_candidates, request, current_time, total_cost, meal_target, excluded, current_spot
+                    meal_candidates,
+                    request,
+                    current_time,
+                    total_cost,
+                    meal_target,
+                    excluded,
+                    current_spot,
                 )
                 meal_item = meal_item or self._estimated_meal(request, current_time, meal_target)
                 if meal_item is not None and self._fits_budget(
@@ -99,7 +108,9 @@ class ItineraryPlanner:
             travel = self._travel(current_spot, spot, request.travel_modes)
             if travel is None:
                 excluded.append(
-                    self._excluded(spot, "徒歩では1時間以上かかり、利用可能な車・公共交通機関がありません")
+                    self._excluded(
+                        spot, "徒歩では1時間以上かかり、利用可能な車・公共交通機関がありません"
+                    )
                 )
                 continue
             travel_minutes, travel_minutes_by_mode = travel
@@ -162,7 +173,13 @@ class ItineraryPlanner:
 
         if meal_target is not None and not meal_scheduled:
             meal_item = self._schedule_meal(
-                meal_candidates, request, current_time, total_cost, meal_target, excluded, current_spot
+                meal_candidates,
+                request,
+                current_time,
+                total_cost,
+                meal_target,
+                excluded,
+                current_spot,
             )
             meal_item = meal_item or self._estimated_meal(request, current_time, meal_target)
             if meal_item is not None and self._fits_budget(total_cost, meal_item.spot, request):
@@ -246,7 +263,11 @@ class ItineraryPlanner:
             travel = self._travel(current_spot, spot, request.travel_modes)
             if travel is None:
                 if not any(candidate.spot_id == spot.id for candidate in excluded):
-                    excluded.append(self._excluded(spot, "徒歩では1時間以上かかり、利用可能な車・公共交通機関がありません"))
+                    excluded.append(
+                        self._excluded(
+                            spot, "徒歩では1時間以上かかり、利用可能な車・公共交通機関がありません"
+                        )
+                    )
                 continue
             travel_minutes, travel_minutes_by_mode = travel
             arrival = max(current_time + timedelta(minutes=travel_minutes), target)
@@ -363,7 +384,12 @@ class ItineraryPlanner:
         origin_coordinates = self._coordinates(origin) if origin else self._ABASHIRI_STATION
         destination_coordinates = self._coordinates(destination)
         if origin_coordinates is None or destination_coordinates is None:
-            return {TravelMode.WALK: 20, TravelMode.CAR: 12, TravelMode.TRANSIT: 25, TravelMode.TAXI: 15}
+            return {
+                TravelMode.WALK: 20,
+                TravelMode.CAR: 12,
+                TravelMode.TRANSIT: 25,
+                TravelMode.TAXI: 15,
+            }
         distance_km = self._road_distance_km(origin_coordinates, destination_coordinates)
         car_minutes = ceil(distance_km / self._CAR_SPEED_KMH * 60 + 5)
         return {
@@ -385,7 +411,12 @@ class ItineraryPlanner:
         destination_latitude, destination_longitude = map(radians, destination)
         latitude_delta = destination_latitude - origin_latitude
         longitude_delta = destination_longitude - origin_longitude
-        haversine = sin(latitude_delta / 2) ** 2 + cos(origin_latitude) * cos(destination_latitude) * sin(longitude_delta / 2) ** 2
+        haversine = (
+            sin(latitude_delta / 2) ** 2
+            + cos(origin_latitude)
+            * cos(destination_latitude)
+            * sin(longitude_delta / 2) ** 2
+        )
         return 1.25 * 6371 * 2 * asin(sqrt(haversine))
 
     @staticmethod
