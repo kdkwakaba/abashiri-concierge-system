@@ -82,7 +82,7 @@ describe("App", () => {
     expect(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。")).toHaveFocus();
   });
 
-  it("shows the AI review state while waiting for an itinerary", async () => {
+  it("shows the concierge review state while waiting for an itinerary", async () => {
     let resolveResponse: (response: Response) => void;
     vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise((resolve) => { resolveResponse = resolve; }));
     render(<App />);
@@ -92,7 +92,7 @@ describe("App", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "AIに旅を相談する" }));
 
-    expect(await screen.findByRole("heading", { name: "AIが旅を検討中です" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "コンシェルジュが旅を検討中です" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveClass("loading-overlay");
     resolveResponse!(new Response(`event: itinerary\ndata: ${JSON.stringify(itinerary)}\n\n`, { status: 200 }));
   });

@@ -38,6 +38,14 @@ def test_visit_abashiri_provider_uses_verified_meal_listing_hours(
     assert (meal.open_time, meal.close_time) == (time(17, 30), time(23, 0))
 
 
+def test_visit_abashiri_provider_extracts_coordinates_from_official_map() -> None:
+    coordinates = VisitAbashiriProvider._parse_coordinates(
+        '<iframe src="https://www.google.com/maps/embed?pb=!1m3!2d144.2657724!3d44.0210666" />'
+    )
+
+    assert coordinates == (44.0210666, 144.2657724)
+
+
 def test_visit_abashiri_provider_excludes_meals_without_verified_hours(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -125,6 +133,8 @@ def _spot(
         close_time=time(21, 0),
         visit_minutes=visit_minutes,
         price_yen=price_yen,
+        latitude=44.0200,
+        longitude=144.2600 + index / 10_000,
         source=Source(
             name="test",
             url="https://visit-abashiri.jp/en/",

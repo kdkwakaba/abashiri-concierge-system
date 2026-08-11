@@ -108,9 +108,7 @@ class ItineraryPlanner:
             travel = self._travel(current_spot, spot, request.travel_modes)
             if travel is None:
                 excluded.append(
-                    self._excluded(
-                        spot, "徒歩では1時間以上かかり、利用可能な車・公共交通機関がありません"
-                    )
+                    self._excluded(spot, self._travel_exclusion_reason(current_spot, spot))
                 )
                 continue
             travel_minutes, travel_minutes_by_mode = travel
@@ -264,9 +262,7 @@ class ItineraryPlanner:
             if travel is None:
                 if not any(candidate.spot_id == spot.id for candidate in excluded):
                     excluded.append(
-                        self._excluded(
-                            spot, "徒歩では1時間以上かかり、利用可能な車・公共交通機関がありません"
-                        )
+                        self._excluded(spot, self._travel_exclusion_reason(current_spot, spot))
                     )
                 continue
             travel_minutes, travel_minutes_by_mode = travel
@@ -371,6 +367,8 @@ class ItineraryPlanner:
         self, origin: Spot | None, destination: Spot, modes: set[TravelMode]
     ) -> tuple[int, dict[TravelMode, int]] | None:
         minutes_by_mode = self._travel_minutes_by_mode(origin, destination)
+        if not minutes_by_mode:
+            return None
         permitted = {mode: minutes_by_mode[mode] for mode in modes if mode in minutes_by_mode}
         if permitted.get(TravelMode.WALK, 0) >= 60:
             permitted.pop(TravelMode.WALK)
@@ -384,12 +382,7 @@ class ItineraryPlanner:
         origin_coordinates = self._coordinates(origin) if origin else self._ABASHIRI_STATION
         destination_coordinates = self._coordinates(destination)
         if origin_coordinates is None or destination_coordinates is None:
-            return {
-                TravelMode.WALK: 20,
-                TravelMode.CAR: 12,
-                TravelMode.TRANSIT: 25,
-                TravelMode.TAXI: 15,
-            }
+            return {}
         distance_km = self._road_distance_km(origin_coordinates, destination_coordinates)
         car_minutes = ceil(distance_km / self._CAR_SPEED_KMH * 60 + 5)
         return {
@@ -398,6 +391,12 @@ class ItineraryPlanner:
             TravelMode.TRANSIT: ceil(distance_km / self._TRANSIT_SPEED_KMH * 60 + 15),
             TravelMode.TAXI: car_minutes + 3,
         }
+
+    def _travel_exclusion_reason(self, origin: Spot | None, destination: Spot) -> str:
+        origin_coordinates = self._coordinates(origin) if origin else self._ABASHIRI_STATION
+        if origin_coordinates is None or self._coordinates(destination) is None:
+            return "位置情報を取得できないため、正確な移動時間を算出できません"
+        return "徒歩では1時間以上かかり、利用可能な車・公共交通機関がありません"
 
     @staticmethod
     def _coordinates(spot: Spot) -> tuple[float, float] | None:

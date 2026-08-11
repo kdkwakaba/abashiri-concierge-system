@@ -46,7 +46,7 @@ class VisitAbashiriProvider:
                 name = listing.get("spotName", "").strip()
                 if not permalink or not name:
                     continue
-                hours = self._listing_hours(category, permalink)
+                hours, coordinates = self._listing_details(category, permalink)
                 if category == "meal" and hours is None:
                     logger.warning("Skipping meal listing without verified hours: %s", name)
                     continue
@@ -69,6 +69,8 @@ class VisitAbashiriProvider:
                         close_time=hours[1] if hours else time(17, 0),
                         visit_minutes=visit_minutes,
                         price_yen=price_yen,
+                        latitude=coordinates[0] if coordinates else None,
+                        longitude=coordinates[1] if coordinates else None,
                         indoor=indoor,
                         meal_tags=meal_tags,
                         available_months=self._available_months(category, listing_text),
@@ -82,14 +84,16 @@ class VisitAbashiriProvider:
                 )
         return spots
 
-    def _listing_hours(self, category: str, permalink: str) -> tuple[time, time] | None:
-        if category != "meal":
-            return None
+    def _listing_details(
+        self, category: str, permalink: str
+    ) -> tuple[tuple[time, time] | None, tuple[float, float] | None]:
         try:
-            return self._parse_hours(self._fetch_text(f"{self._base_url}{permalink}"))
+            page = self._fetch_text(f"{self._base_url}{permalink}")
         except OSError as error:
-            logger.warning("Unable to load Visit Abashiri meal details %s: %s", permalink, error)
-            return None
+            logger.warning("Unable to load Visit Abashiri listing details %s: %s", permalink, error)
+            return None, None
+        hours = self._parse_hours(page) if category == "meal" else None
+        return hours, self._parse_coordinates(page)
 
     @staticmethod
     def _parse_hours(page: str) -> tuple[time, time] | None:
@@ -105,6 +109,14 @@ class VisitAbashiriProvider:
             return tuple(time.fromisoformat(value) for value in match.groups())  # type: ignore[return-value]
         except ValueError:
             return None
+
+    @staticmethod
+    def _parse_coordinates(page: str) -> tuple[float, float] | None:
+        match = re.search(r"!2d(\d+\.\d+)!3d(\d+\.\d+)", page)
+        if match is None:
+            return None
+        longitude, latitude = (float(value) for value in match.groups())
+        return latitude, longitude
 
     @staticmethod
     def _fetch_catalog(category: str) -> list[dict[str, str]]:

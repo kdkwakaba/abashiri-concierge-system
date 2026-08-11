@@ -3,14 +3,14 @@ import type { FormEvent } from "react";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 
-type Source = { name: string; url: string; retrieved_at: string; needs_confirmation: boolean };
+type Source = { name: string; url: string; retrieved_at: string };
 type Spot = { id: string; name: string; description: string; source: Source };
 type Item = {
   spot: Spot;
   start_at: string;
   end_at: string;
   travel_minutes: number;
-  travel_minutes_by_mode: { walk: number; car: number };
+  travel_minutes_by_mode: Partial<Record<"walk" | "car" | "transit" | "taxi", number>>;
   kind: "visit" | "meal";
   selection_reason: string;
 };
@@ -57,6 +57,13 @@ function groupItemsByDate(items: Item[]) {
   }, {});
 }
 
+function formatTravelModes(minutesByMode: Item["travel_minutes_by_mode"]) {
+  const labels = { walk: "徒歩", car: "車", transit: "公共交通機関", taxi: "タクシー" };
+  return Object.entries(minutesByMode)
+    .map(([mode, minutes]) => `${labels[mode as keyof typeof labels]} 約${minutes}分`)
+    .join(" / ");
+}
+
 function ItineraryItemCard({
   item,
   onSelectReplacement,
@@ -69,8 +76,8 @@ function ItineraryItemCard({
   return <article className="timeline-item">
     <time className="start-time" dateTime={item.start_at}>{formatTime(item.start_at)}</time>
     <div className="timeline-content">
-      <p className="item-kind">{item.kind === "meal" ? "食事の時間" : "立ち寄り"}</p><h3>{item.spot.name}</h3><p>{item.spot.description}</p><p className="travel">移動目安: 徒歩 約{item.travel_minutes_by_mode.walk}分 / 車 約{item.travel_minutes_by_mode.car}分</p><p className="reason">{item.selection_reason}</p>
-      <p className="source">出典: <a href={item.spot.source.url} target="_blank" rel="noreferrer">{item.spot.source.name}</a><span>{formatDate(item.spot.source.retrieved_at)}取得</span>{item.spot.source.needs_confirmation && <b>要確認</b>}</p>
+      <p className="item-kind">{item.kind === "meal" ? "食事の時間" : "立ち寄り"}</p><h3>{item.spot.name}</h3><p>{item.spot.description}</p>{formatTravelModes(item.travel_minutes_by_mode) && <p className="travel">移動目安: {formatTravelModes(item.travel_minutes_by_mode)}</p>}<p className="reason">{item.selection_reason}</p>
+      <p className="source">出典: <a href={item.spot.source.url} target="_blank" rel="noreferrer">{item.spot.source.name}</a><span>{formatDate(item.spot.source.retrieved_at)}取得</span></p>
       {onSelectReplacement && <button className="replacement-button" type="button" onClick={onSelectReplacement} aria-pressed={selected}>{selected ? "入れ替え候補に選択中" : "この候補に入れ替える"}</button>}
     </div>
     <time className="end-time" dateTime={item.end_at}>{formatTime(item.end_at)}まで</time>
@@ -79,9 +86,9 @@ function ItineraryItemCard({
 
 function ThinkingPanel({ progress, isReplanning }: { progress: string[]; isReplanning: boolean }) {
   const steps = progress.length > 0 ? progress : ["ご希望を読み取り、旅の条件を整えています。"];
-  return <section className="thinking-panel" aria-live="polite" aria-label="AIの検討状況">
+  return <section className="thinking-panel" aria-live="polite" aria-label="コンシェルジュの検討状況">
     <div className="current-ring" aria-hidden="true"><i /><i /><i /></div>
-    <div><p className="eyebrow">ABASHIRI AI CONCIERGE</p><h2>AIが{isReplanning ? "旅程を再検討中です" : "旅を検討中です"}</h2><p>{isReplanning ? "新しい条件と時間、移動、予算のバランスを確認しています。" : "海辺の時間を大切に、立ち寄る順番を組み立てています。"}</p></div>
+    <div><p className="eyebrow">ABASHIRI AI CONCIERGE</p><h2>コンシェルジュが{isReplanning ? "旅程を再検討中です" : "旅を検討中です"}</h2><p>{isReplanning ? "新しい条件と時間、移動、予算のバランスを確認しています。" : "海辺の時間を大切に、立ち寄る順番を組み立てています。"}</p></div>
     <ol className="thinking-steps">{steps.map((step, index) => <li key={`${step}-${index}`}><span>{String(index + 1).padStart(2, "0")}</span>{step}</li>)}</ol>
   </section>;
 }

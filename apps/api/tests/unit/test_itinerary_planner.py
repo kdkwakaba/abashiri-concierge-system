@@ -318,3 +318,24 @@ def test_planner_excludes_a_distant_spot_when_only_walking_is_available() -> Non
         and "車・公共交通機関" in candidate.reason
         for candidate in itinerary.excluded
     )
+
+
+def test_planner_excludes_spots_without_coordinates_instead_of_using_fixed_times() -> None:
+    spot_without_coordinates = list_spots()[0].model_copy(
+        update={"id": "spot-without-coordinates", "latitude": None, "longitude": None}
+    )
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.WALK, TravelMode.CAR},
+    )
+
+    itinerary = ItineraryPlanner([spot_without_coordinates]).plan(request)
+
+    assert all(item.spot.id != spot_without_coordinates.id for item in itinerary.items)
+    assert any(
+        candidate.spot_id == spot_without_coordinates.id
+        and "位置情報" in candidate.reason
+        for candidate in itinerary.excluded
+    )
