@@ -257,15 +257,15 @@ export function App() {
             {groupedItems.map(([date, items]) => <section className="itinerary-day" key={date}><h3>{formatDateLabel(items[0].start_at)}</h3><div className="timeline">{items.map((item) => <ItineraryItemCard item={item} key={`${item.spot.id}-${item.start_at}`} />)}</div></section>)}
           </div>
           {(plan.missing_information.length > 0 || plan.itinerary.assumptions.length > 0) && <aside className="assumptions"><h3>提案時の前提</h3>{[...plan.missing_information, ...plan.itinerary.assumptions].map((item) => <p key={item}>{item}</p>)}</aside>}
-          {plan.itinerary.alternatives.length > 0 && <section className="alternatives" aria-labelledby="alternative-title"><p className="eyebrow">ALTERNATIVES</p><h3 id="alternative-title">入れ替え候補</h3><p>候補を選ぶと、次の見直しで旅程へ反映します。</p><div className="timeline">{plan.itinerary.alternatives.map((item) => <ItineraryItemCard item={item} key={item.spot.id} onSelectReplacement={() => selectReplacement(item)} selected={replacementSpotId === item.spot.id} />)}</div></section>}
-          {plan.itinerary.excluded.length > 0 && <details className="excluded"><summary>候補から外した理由</summary>{plan.itinerary.excluded.map((spot) => <p key={spot.spot_id}>{spot.spot_name}: {spot.reason}</p>)}</details>}
-          <section className="replan" aria-labelledby="replan-title">
+        </div>
+        {plan.itinerary.alternatives.length > 0 && <section className="alternatives" aria-labelledby="alternative-title"><p className="eyebrow">ALTERNATIVES</p><h3 id="alternative-title">入れ替え候補</h3><p>候補を選ぶと、次の見直しで旅程へ反映します。</p><div className="timeline">{plan.itinerary.alternatives.map((item) => <ItineraryItemCard item={item} key={item.spot.id} onSelectReplacement={() => selectReplacement(item)} selected={replacementSpotId === item.spot.id} />)}</div></section>}
+        {plan.itinerary.excluded.length > 0 && <details className="excluded"><summary>候補から外した理由</summary>{plan.itinerary.excluded.map((spot) => <p key={spot.spot_id}>{spot.spot_name}: {spot.reason}</p>)}</details>}
+        <section className="replan" aria-labelledby="replan-title">
             <p className="eyebrow">ADJUST THE ROUTE</p><h3 id="replan-title">旅の途中でも、予定は変えられます。</h3><p>空模様、食事、歩く距離。気になったことをひとこと添えてください。</p>
             <div className="suggestions"><button type="button" onClick={() => useReplanSuggestion("雨が降ってきました。屋内中心にしてください")}>雨なので屋内を中心に</button><button type="button" onClick={() => useReplanSuggestion("あまり歩けません。移動を短くしてください")}>歩く距離を短く</button><button type="button" onClick={() => useReplanSuggestion("海鮮以外の食事にしてください")}>食事の希望を変える</button></div>
             <div className="replan-input"><input aria-label="再計画条件" value={replanMessage} onChange={(event) => setReplanMessage(event.target.value)} placeholder="例: 風が強くなってきたので、景色は屋内から楽しみたいです" /><button type="button" onClick={replan} disabled={loading || (!replanMessage.trim() && !replacementSpotId)}><span>この条件で見直す</span><b aria-hidden="true">-&gt;</b></button></div>
-          </section>
-        </div>
-        <button className="pdf-download" type="button" onClick={downloadItineraryPdf} disabled={exporting}><span>{exporting ? "PDFを作成中" : "旅程をPDFでダウンロード"}</span><b aria-hidden="true">-&gt;</b></button>
+        </section>
+        <button className="pdf-download" type="button" onClick={downloadItineraryPdf} disabled={exporting} aria-label={exporting ? "PDFを作成中" : "旅程をPDFでダウンロード"}><span>{exporting ? "PDFを作成中" : "PDF"}</span><b aria-hidden="true">-&gt;</b></button>
       </section>
       }
     </main>

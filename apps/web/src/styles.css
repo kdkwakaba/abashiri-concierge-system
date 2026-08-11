@@ -9,6 +9,7 @@ h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { font-family: "Zen Old Mincho", "Yu Mincho", serif; font-weight: 500; }
 a { color: inherit; }
 .app-shell { min-height: 100vh; overflow: hidden; padding: 0 clamp(20px, 5vw, 88px) 96px; background: #e8efec; }
+.results .pdf-download { position: fixed; z-index: 10; right: clamp(18px, 4vw, 48px); bottom: clamp(18px, 4vw, 48px); min-width: 132px; box-shadow: 5px 5px 0 #287881; }
 .masthead, .conversation, .thinking-panel, .results { max-width: 1180px; margin: 0 auto; }
 .masthead { position: relative; display: flex; min-height: min(730px, 92vh); align-items: end; justify-content: space-between; gap: 28px; padding: 90px clamp(22px, 5vw, 74px) 62px; color: #f6fbfa; isolation: isolate; }
 .masthead::before { position: absolute; z-index: -2; inset: 0 calc((100vw - 100%) / -2); content: ""; background: url("https://images.unsplash.com/photo-1500375592092-40eb2168fd21?auto=format&fit=crop&w=2400&q=85") center/cover no-repeat; }

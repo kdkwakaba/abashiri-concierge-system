@@ -156,3 +156,33 @@ def test_planner_excludes_a_restaurant_that_cannot_finish_before_closing() -> No
 
     assert all(item.spot.id != restaurant.id for item in itinerary.items)
     assert any(candidate.spot_id == restaurant.id for candidate in itinerary.excluded)
+
+
+def test_planner_does_not_schedule_a_dinner_only_restaurant_for_lunch() -> None:
+    restaurant = Spot(
+        id="dinner-only-restaurant",
+        name="夜営業のみの食堂",
+        description="夕食のみ提供する飲食店です。",
+        categories={"food"},
+        open_time=time(17, 0),
+        close_time=time(21, 0),
+        visit_minutes=60,
+        price_yen=1200,
+        source=Source(
+            name="テスト",
+            url="https://example.com",
+            retrieved_at=datetime(2026, 8, 6, 9, 0),
+        ),
+    )
+    request = TripRequest(
+        message="昼食を食べたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.WALK},
+        interests={"food"},
+    )
+
+    itinerary = ItineraryPlanner([restaurant]).plan(request)
+
+    assert all(item.spot.id != restaurant.id for item in itinerary.items)
+    assert any(candidate.spot_id == restaurant.id for candidate in itinerary.excluded)

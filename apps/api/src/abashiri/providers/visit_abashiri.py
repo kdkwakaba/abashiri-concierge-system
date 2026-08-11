@@ -39,6 +39,8 @@ class VisitAbashiriProvider:
                 logger.warning("Unable to load Visit Abashiri %s listing: %s", category, error)
                 continue
             for listing in listings:
+                if category == "meal":
+                    continue
                 permalink = listing.get("spotPermalink", "")
                 name = listing.get("spotName", "").strip()
                 if not permalink or not name:
@@ -57,8 +59,8 @@ class VisitAbashiriProvider:
                         name=name,
                         description=description,
                         categories={category_name, secondary_category},
-                        open_time=time(11, 0) if category == "meal" else time(9, 0),
-                        close_time=time(21, 0) if category == "meal" else time(17, 0),
+                        open_time=time(9, 0),
+                        close_time=time(17, 0),
                         visit_minutes=visit_minutes,
                         price_yen=price_yen,
                         indoor=indoor,

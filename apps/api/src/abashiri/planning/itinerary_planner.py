@@ -213,6 +213,10 @@ class ItineraryPlanner:
             closing = datetime.combine(arrival.date(), spot.close_time, tzinfo=arrival.tzinfo)
             arrival = max(arrival, opening)
             finish = arrival + timedelta(minutes=spot.visit_minutes)
+            if target.hour < 15 and (arrival.time() >= time(15, 0) or finish.time() > time(15, 0)):
+                if not any(candidate.spot_id == spot.id for candidate in excluded):
+                    excluded.append(self._excluded(spot, "ランチ営業時間内に食事を完了できません"))
+                continue
             if finish > closing:
                 if not any(candidate.spot_id == spot.id for candidate in excluded):
                     excluded.append(self._excluded(spot, "営業時間内に食事を完了できません"))

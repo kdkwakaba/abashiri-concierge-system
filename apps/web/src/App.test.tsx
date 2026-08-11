@@ -122,6 +122,25 @@ describe("App", () => {
     expect(screen.getByText("旅程の観光先と入れ替えても、営業時間・予算・移動時間の条件を満たします。")).toBeInTheDocument();
   });
 
+  it("keeps alternatives and replanning controls out of the PDF capture area", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(
+      `event: itinerary\ndata: ${JSON.stringify(itinerary)}\n\n`, { status: 200 },
+    ));
+    const { container } = render(<App />);
+
+    fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), {
+      target: { value: "流氷を見たいです" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "AIに旅を相談する" }));
+
+    await screen.findByRole("heading", { name: "入れ替え候補" });
+    const printArea = container.querySelector(".itinerary-print-area");
+
+    expect(printArea).not.toContainElement(screen.getByRole("heading", { name: "入れ替え候補" }));
+    expect(printArea).not.toContainElement(screen.getByRole("heading", { name: "旅の途中でも、予定は変えられます。" }));
+    expect(screen.getByRole("button", { name: "旅程をPDFでダウンロード" })).toHaveClass("pdf-download");
+  });
+
   it("sends the selected replacement candidate when replanning", async () => {
     const replanned = {
       ...itinerary,
