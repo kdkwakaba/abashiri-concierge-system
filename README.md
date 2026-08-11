@@ -88,7 +88,7 @@ azd env config set infra.parameters.environmentName staging
 
 `main`へのpush、または`Deploy dev`の手動実行で`rg-dev`へデプロイします。GitHub-hosted Linux runnerが`linux/amd64`イメージをビルドし、環境別ACRへGit SHAタグで公開した後、Bicepの`apiImage`と`webImage`へ同じ不変タグを渡します。Docker Desktopは不要です。
 
-GitHub OIDCは`azd pipeline config --provider github --environment dev`で構成できます。対象IDには`rg-dev`のデプロイ権限と`abashiridevacr`の`AcrPush`を割り当てます。staging/prodは初回作成のみで、イメージ昇格の自動化は含めていません。
+GitHub OIDCは`azd pipeline config --provider github --environment dev`で構成できます。対象IDには`rg-dev`のデプロイ権限と`abashiridevacr`の`AcrPush`を割り当てます。初回ブートストラップでアプリのマネージドIDに必要なロールを作成するため、初回実行者にはロール割り当ての作成権限も必要です。通常の`Deploy dev`は既存のロール割り当てを変更しません。staging/prodは初回作成のみで、イメージ昇格の自動化は含めていません。
 
 手動で環境イメージを更新する場合は、対象環境のACRへAPI/Webイメージを公開した後、次のようにwhat-ifを通して適用します。
 

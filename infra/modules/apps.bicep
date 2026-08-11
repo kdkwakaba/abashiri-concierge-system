@@ -21,6 +21,7 @@ param foundryModelDeployment string
 param keyVaultName string
 param location string
 param liveCatalogEnabled bool
+param manageRoleAssignments bool
 param mapsAccountName string
 
 @minLength(12)
@@ -76,7 +77,7 @@ resource cosmosDataContributor 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAss
   }
 }
 
-resource acrPullRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+resource acrPullRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (manageRoleAssignments) {
   name: guid(registry.id, managedIdentity.name, acrPullRoleDefinitionId)
   scope: registry
   properties: {
@@ -86,7 +87,7 @@ resource acrPullRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-
   }
 }
 
-resource keyVaultSecretsUserRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+resource keyVaultSecretsUserRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (manageRoleAssignments) {
   name: guid(keyVault.id, managedIdentity.name, keyVaultSecretsUserRoleDefinitionId)
   scope: keyVault
   properties: {
@@ -96,7 +97,7 @@ resource keyVaultSecretsUserRoleAssignment 'Microsoft.Authorization/roleAssignme
   }
 }
 
-resource foundryUserRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+resource foundryUserRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (manageRoleAssignments) {
   name: guid(foundryAccount.id, managedIdentity.id, cognitiveServicesUserRoleDefinitionId)
   scope: foundryAccount
   properties: {

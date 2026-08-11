@@ -30,6 +30,8 @@ param acrSkuName string = 'Basic'
 param apiCorsOrigins string = 'http://localhost:5173'
 param catalogPath string = '/app/data/seed/spots.json'
 param liveCatalogEnabled bool = true
+@description('Create application managed-identity role assignments during environment bootstrap.')
+param manageRoleAssignments bool = true
 
 @minValue(7)
 @maxValue(730)
@@ -95,6 +97,7 @@ module apps 'modules/apps.bicep' = {
     keyVaultName: data.outputs.keyVaultName
     location: location
     liveCatalogEnabled: liveCatalogEnabled
+    manageRoleAssignments: manageRoleAssignments
     mapsAccountName: data.outputs.mapsAccountName
     namePrefix: namePrefix
     webImage: webImage
