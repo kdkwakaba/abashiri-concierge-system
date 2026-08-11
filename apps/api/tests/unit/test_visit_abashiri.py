@@ -6,7 +6,7 @@ from abashiri.planning.itinerary_planner import ItineraryPlanner
 from abashiri.providers.visit_abashiri import VisitAbashiriProvider
 
 
-def test_visit_abashiri_provider_builds_spots_from_all_listing_categories(
+def test_visit_abashiri_provider_excludes_meal_listings_without_verified_hours(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fake_fetch(category: str) -> list[dict[str, str]]:
@@ -23,10 +23,11 @@ def test_visit_abashiri_provider_builds_spots_from_all_listing_categories(
 
     spots = VisitAbashiriProvider().list_spots()
 
-    assert len(spots) == 4
-    assert {"food", "view", "culture", "activity"} <= {
+    assert len(spots) == 3
+    assert {"view", "culture", "activity"} <= {
         category for spot in spots for category in spot.categories
     }
+    assert all("food" not in spot.categories for spot in spots)
     assert all(spot.source.url.startswith("https://visit-abashiri.jp/") for spot in spots)
 
 
