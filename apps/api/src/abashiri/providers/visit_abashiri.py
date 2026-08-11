@@ -21,6 +21,7 @@ class VisitAbashiriProvider:
         "play": ("activity", "unique experiences", 60, 1500, False),
         "meal": ("food", "restaurant", 60, 1800, True),
     }
+    _drift_ice_keywords = ("流氷", "砕氷", "おーろら", "aurora", "drift ice")
 
     def __init__(self) -> None:
         self._cache: TtlCache[list[Spot]] = TtlCache(ttl_seconds=21600)
@@ -39,8 +40,6 @@ class VisitAbashiriProvider:
                 logger.warning("Unable to load Visit Abashiri %s listing: %s", category, error)
                 continue
             for listing in listings:
-                if category == "meal":
-                    continue
                 permalink = listing.get("spotPermalink", "")
                 name = listing.get("spotName", "").strip()
                 if not permalink or not name:
@@ -52,6 +51,7 @@ class VisitAbashiriProvider:
                 description = self._engaging_description(
                     category, name, listing.get("spotHeading", "").strip()
                 )
+                listing_text = f"{name} {description} {listing.get('spotGenre', '')}"
                 meal_tags = self._meal_tags(f"{name} {description} {listing.get('spotGenre', '')}")
                 spots.append(
                     Spot(
@@ -65,6 +65,7 @@ class VisitAbashiriProvider:
                         price_yen=price_yen,
                         indoor=indoor,
                         meal_tags=meal_tags,
+                        available_months=self._available_months(category, listing_text),
                         source=Source(
                             name="網走観光協会 おいしいまち網走",
                             url=f"{self._base_url}{permalink}",
@@ -87,6 +88,13 @@ class VisitAbashiriProvider:
         normalized = text.casefold()
         seafood_words = ("seafood", "sushi", "crab", "scallop", "fish", "寿司", "海鮮", "カニ")
         return {"seafood"} if any(word in normalized for word in seafood_words) else set()
+
+    @classmethod
+    def _available_months(cls, category: str, text: str) -> set[int]:
+        normalized = text.casefold()
+        if category == "play" and any(word in normalized for word in cls._drift_ice_keywords):
+            return {1, 2, 3, 4}
+        return set()
 
     @staticmethod
     def _engaging_description(category: str, name: str, heading: str) -> str:

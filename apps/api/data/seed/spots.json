@@ -8,6 +8,8 @@
     "close_time": "18:00:00",
     "visit_minutes": 75,
     "price_yen": 990,
+    "latitude": 44.0198,
+    "longitude": 144.2654,
     "indoor": true,
     "meal_tags": [],
     "source": {"name": "オホーツク流氷館 公式サイト", "url": "https://www.ryuhyokan.com/", "retrieved_at": "2026-08-08T12:00:00", "needs_confirmation": true}
@@ -21,6 +23,8 @@
     "close_time": "18:00:00",
     "visit_minutes": 35,
     "price_yen": 0,
+    "latitude": 44.0195,
+    "longitude": 144.2653,
     "indoor": false,
     "meal_tags": [],
     "source": {"name": "網走観光協会 おいしいまち網走（景観）", "url": "https://visit-abashiri.jp/en/scenery/", "retrieved_at": "2026-08-08T12:00:00", "needs_confirmation": true}
@@ -34,6 +38,8 @@
     "close_time": "17:00:00",
     "visit_minutes": 120,
     "price_yen": 1500,
+    "latitude": 44.0201,
+    "longitude": 144.2680,
     "indoor": false,
     "meal_tags": [],
     "source": {"name": "博物館網走監獄 公式サイト", "url": "https://www.kangoku.jp/info/visit", "retrieved_at": "2026-08-08T12:00:00", "needs_confirmation": true}
@@ -47,6 +53,8 @@
     "close_time": "17:00:00",
     "visit_minutes": 75,
     "price_yen": 550,
+    "latitude": 44.0190,
+    "longitude": 144.2666,
     "indoor": true,
     "meal_tags": [],
     "source": {"name": "北海道立北方民族博物館 公式サイト", "url": "https://hm.pref.hokkaido.lg.jp/", "retrieved_at": "2026-08-08T12:00:00", "needs_confirmation": true}
@@ -60,6 +68,8 @@
     "close_time": "17:00:00",
     "visit_minutes": 60,
     "price_yen": 120,
+    "latitude": 44.0201,
+    "longitude": 144.2747,
     "indoor": true,
     "meal_tags": [],
     "source": {"name": "網走市立郷土博物館", "url": "https://www.city.abashiri.hokkaido.jp/site/kyodo/", "retrieved_at": "2026-08-08T12:00:00", "needs_confirmation": true}
@@ -73,6 +83,8 @@
     "close_time": "17:00:00",
     "visit_minutes": 60,
     "price_yen": 300,
+    "latitude": 44.0256,
+    "longitude": 144.2812,
     "indoor": true,
     "meal_tags": [],
     "source": {"name": "網走市 モヨロ貝塚館", "url": "https://www.city.abashiri.hokkaido.jp/site/moyoro/", "retrieved_at": "2026-08-08T12:00:00", "needs_confirmation": true}
@@ -86,6 +98,8 @@
     "close_time": "17:00:00",
     "visit_minutes": 60,
     "price_yen": 120,
+    "latitude": 44.0203,
+    "longitude": 144.2736,
     "indoor": true,
     "meal_tags": [],
     "source": {"name": "網走市立美術館", "url": "https://www.city.abashiri.hokkaido.jp/site/art/", "retrieved_at": "2026-08-08T12:00:00", "needs_confirmation": true}
@@ -99,6 +113,8 @@
     "close_time": "18:30:00",
     "visit_minutes": 50,
     "price_yen": 1500,
+    "latitude": 44.0213,
+    "longitude": 144.2543,
     "indoor": true,
     "meal_tags": ["seafood"],
     "source": {"name": "道の駅 流氷街道網走 公式サイト", "url": "https://www.hokkaido-michinoeki.jp/michinoeki/239/", "retrieved_at": "2026-08-08T12:00:00", "needs_confirmation": true}
@@ -112,6 +128,8 @@
     "close_time": "23:59:00",
     "visit_minutes": 45,
     "price_yen": 0,
+    "latitude": 44.0555,
+    "longitude": 144.1907,
     "indoor": false,
     "meal_tags": [],
     "source": {"name": "網走観光協会 おいしいまち網走（能取岬）", "url": "https://visit-abashiri.jp/en/scenery/64b5862f247ea2ce54852274418396a8809d6e61.html", "retrieved_at": "2026-08-08T12:00:00", "needs_confirmation": true}
@@ -125,6 +143,8 @@
     "close_time": "23:59:00",
     "visit_minutes": 25,
     "price_yen": 0,
+    "latitude": 43.9915,
+    "longitude": 144.2161,
     "indoor": false,
     "meal_tags": [],
     "source": {"name": "網走観光協会 おいしいまち網走（景観）", "url": "https://visit-abashiri.jp/en/scenery/", "retrieved_at": "2026-08-08T12:00:00", "needs_confirmation": true}
@@ -138,6 +158,8 @@
     "close_time": "17:00:00",
     "visit_minutes": 60,
     "price_yen": 0,
+    "latitude": 43.9445,
+    "longitude": 144.3095,
     "indoor": true,
     "meal_tags": [],
     "source": {"name": "濤沸湖水鳥・湿地センター", "url": "https://www.tofutsu-ko.jp/", "retrieved_at": "2026-08-08T12:00:00", "needs_confirmation": true}
@@ -151,6 +173,8 @@
     "close_time": "23:59:00",
     "visit_minutes": 45,
     "price_yen": 0,
+    "latitude": 43.9920,
+    "longitude": 144.2440,
     "indoor": false,
     "meal_tags": [],
     "source": {"name": "網走観光協会 おいしいまち網走（景観）", "url": "https://visit-abashiri.jp/en/scenery/", "retrieved_at": "2026-08-08T12:00:00", "needs_confirmation": true}
@@ -164,6 +188,8 @@
     "close_time": "23:59:00",
     "visit_minutes": 25,
     "price_yen": 0,
+    "latitude": 44.0216,
+    "longitude": 144.2773,
     "indoor": false,
     "meal_tags": [],
     "source": {"name": "網走観光協会 おいしいまち網走（文化）", "url": "https://visit-abashiri.jp/en/culture/", "retrieved_at": "2026-08-08T12:00:00", "needs_confirmation": true}
@@ -177,6 +203,8 @@
     "close_time": "23:59:00",
     "visit_minutes": 30,
     "price_yen": 0,
+    "latitude": 44.0210,
+    "longitude": 144.2549,
     "indoor": false,
     "meal_tags": [],
     "source": {"name": "網走観光協会 おいしいまち網走（景観）", "url": "https://visit-abashiri.jp/en/scenery/", "retrieved_at": "2026-08-08T12:00:00", "needs_confirmation": true}
@@ -190,6 +218,8 @@
     "close_time": "16:00:00",
     "visit_minutes": 60,
     "price_yen": 4000,
+    "latitude": 44.0210,
+    "longitude": 144.2549,
     "indoor": false,
     "meal_tags": [],
     "available_months": [1, 2, 3, 4],
@@ -204,6 +234,8 @@
     "close_time": "17:00:00",
     "visit_minutes": 45,
     "price_yen": 0,
+    "latitude": 44.0182,
+    "longitude": 144.2688,
     "indoor": false,
     "meal_tags": [],
     "available_months": [7, 8, 9, 10],

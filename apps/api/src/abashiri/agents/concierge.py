@@ -24,6 +24,25 @@ class ExtractedConditions(BaseModel):
     child_age_range: str | None = None
 
 
+class _FoundryExtractedConditions(BaseModel):
+    """Foundry structured-output shape; lists avoid unsupported JSON Schema uniqueItems."""
+
+    travel_modes: list[TravelMode] = Field(default_factory=lambda: [TravelMode.WALK])
+    profile: TravelerProfile = TravelerProfile.FIRST_VISIT
+    interests: list[str] = Field(default_factory=list)
+    avoided_meal_tags: list[str] = Field(default_factory=list)
+    start_hour: int | None = Field(default=None, ge=0, le=23)
+    end_hour: int | None = Field(default=None, ge=0, le=23)
+    travel_month: int | None = Field(default=None, ge=1, le=12)
+    travel_days: int | None = Field(default=None, ge=1)
+    budget_yen: int | None = Field(default=None, ge=0)
+    departure_location: str | None = None
+    adults: int = Field(default=1, ge=0)
+    children: int = Field(default=0, ge=0)
+    adult_age_range: str | None = None
+    child_age_range: str | None = None
+
+
 class FoundryConnectionError(RuntimeError):
     """Raised when a configured Foundry model cannot extract conditions."""
 
@@ -118,9 +137,10 @@ class Concierge:
 
     @staticmethod
     def _extract_with_foundry(message: str) -> ExtractedConditions:
-        return AgentFrameworkRunner.run_structured(
+        conditions = AgentFrameworkRunner.run_structured(
             name="abashiri_concierge",
             instructions=load_instruction("concierge"),
             message=message,
-            response_format=ExtractedConditions,
+            response_format=_FoundryExtractedConditions,
         )
+        return ExtractedConditions.model_validate(conditions.model_dump())

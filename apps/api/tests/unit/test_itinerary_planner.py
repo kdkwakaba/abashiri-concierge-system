@@ -26,8 +26,9 @@ def test_planner_excludes_visited_and_incompatible_meals() -> None:
         "ryuhyo-kaido",
     }
     assert all(
-        item.travel_minutes_by_mode == {TravelMode.WALK: 20, TravelMode.CAR: 12}
+        {TravelMode.WALK, TravelMode.CAR, TravelMode.TRANSIT} <= item.travel_minutes_by_mode.keys()
         for item in itinerary.items
+        if item.kind == "visit"
     )
 
 
@@ -68,7 +69,7 @@ def test_planner_moves_to_next_day_after_three_visits() -> None:
 
     itinerary = ItineraryPlanner(spots).plan(request)
 
-    assert [item.start_at.date() for item in itinerary.items] == [
+    assert [item.start_at.date() for item in itinerary.items if item.kind == "visit"] == [
         datetime(2026, 8, 6).date(),
         datetime(2026, 8, 6).date(),
         datetime(2026, 8, 6).date(),
@@ -92,10 +93,9 @@ def test_planner_returns_detailed_replacement_candidates() -> None:
     alternative = itinerary.alternatives[0]
     assert alternative.spot.id == "alternative-3"
     assert alternative.start_at < alternative.end_at
-    assert alternative.travel_minutes_by_mode == {
-        TravelMode.WALK: 20,
-        TravelMode.CAR: 12,
-    }
+    assert {TravelMode.WALK, TravelMode.CAR, TravelMode.TRANSIT} <= (
+        alternative.travel_minutes_by_mode.keys()
+    )
     assert "入れ替えても" in alternative.selection_reason
 
 
@@ -139,7 +139,9 @@ def test_planner_does_not_apply_a_budget_cap_when_it_is_not_specified() -> None:
 
     itinerary = ItineraryPlanner([expensive_spot]).plan(request)
 
-    assert [item.spot.id for item in itinerary.items] == [expensive_spot.id]
+    assert [item.spot.id for item in itinerary.items if item.kind == "visit"] == [
+        expensive_spot.id
+    ]
 
 
 def test_planner_excludes_spots_outside_their_available_season() -> None:
@@ -155,7 +157,7 @@ def test_planner_excludes_spots_outside_their_available_season() -> None:
 
     itinerary = ItineraryPlanner([drift_ice_cruise]).plan(request)
 
-    assert not itinerary.items
+    assert not [item for item in itinerary.items if item.kind == "visit"]
     assert itinerary.excluded[0].reason == "この時期は営業・見頃の対象外です"
 
 
@@ -172,7 +174,43 @@ def test_planner_includes_spots_during_their_available_season() -> None:
 
     itinerary = ItineraryPlanner([drift_ice_cruise]).plan(request)
 
-    assert [item.spot.id for item in itinerary.items] == [drift_ice_cruise.id]
+    assert [item.spot.id for item in itinerary.items if item.kind == "visit"] == [
+        drift_ice_cruise.id
+    ]
+
+
+def test_planner_totals_all_per_person_fees_and_estimated_meal() -> None:
+    spots = [
+        list_spots()[0].model_copy(update={"id": "paid-1", "price_yen": 100}),
+        list_spots()[1].model_copy(update={"id": "paid-2", "price_yen": 200}),
+    ]
+    request = TripRequest(
+        message="大人2人で観光したい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        party=[PartyMember(kind="adult", count=2)],
+    )
+
+    itinerary = ItineraryPlanner(spots).plan(request)
+
+    assert itinerary.total_cost_yen == (100 + 200 + 1500) * 2
+    assert any(item.spot.id == "estimated-meal" for item in itinerary.items)
+    assert "店舗未指定の食事は、1人あたり1,500円で見積もっています。" in itinerary.assumptions
+
+
+def test_planner_estimates_a_meal_after_three_visits() -> None:
+    spot = list_spots()[1].model_copy(update={"visit_minutes": 30})
+    spots = [spot.model_copy(update={"id": f"visit-{index}"}) for index in range(3)]
+    request = TripRequest(
+        message="一日観光したい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+    )
+
+    itinerary = ItineraryPlanner(spots).plan(request)
+
+    assert any(item.spot.id == "estimated-meal" for item in itinerary.items)
+    assert itinerary.total_cost_yen == 1500
 
 
 def test_planner_excludes_a_restaurant_that_cannot_finish_before_closing() -> None:
@@ -233,3 +271,50 @@ def test_planner_does_not_schedule_a_dinner_only_restaurant_for_lunch() -> None:
 
     assert all(item.spot.id != restaurant.id for item in itinerary.items)
     assert any(candidate.spot_id == restaurant.id for candidate in itinerary.excluded)
+
+
+def test_planner_uses_transit_when_walking_would_take_an_hour_or_more() -> None:
+    distant_spot = list_spots()[0].model_copy(
+        update={
+            "id": "distant-spot",
+            "latitude": 44.0555,
+            "longitude": 144.1907,
+        }
+    )
+    request = TripRequest(
+        message="公共交通機関で景色を見たい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.WALK, TravelMode.TRANSIT},
+    )
+
+    itinerary = ItineraryPlanner([distant_spot]).plan(request)
+
+    visit = next(item for item in itinerary.items if item.spot.id == distant_spot.id)
+    assert visit.travel_minutes_by_mode[TravelMode.WALK] >= 60
+    assert visit.travel_minutes == visit.travel_minutes_by_mode[TravelMode.TRANSIT]
+
+
+def test_planner_excludes_a_distant_spot_when_only_walking_is_available() -> None:
+    distant_spot = list_spots()[0].model_copy(
+        update={
+            "id": "walk-only-distant-spot",
+            "latitude": 44.0555,
+            "longitude": 144.1907,
+        }
+    )
+    request = TripRequest(
+        message="徒歩で景色を見たい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.WALK},
+    )
+
+    itinerary = ItineraryPlanner([distant_spot]).plan(request)
+
+    assert all(item.spot.id != distant_spot.id for item in itinerary.items)
+    assert any(
+        candidate.spot_id == distant_spot.id
+        and "車・公共交通機関" in candidate.reason
+        for candidate in itinerary.excluded
+    )

@@ -8,3 +8,4 @@ param appMaxReplicas = 3
 param logsRetentionDays = 30
 param planTtlSeconds = 86400
 param liveCatalogEnabled = true
+param modelDeploymentCapacity = 3

@@ -41,8 +41,8 @@ param planTtlSeconds int = 86400
 @minValue(1)
 param modelDeploymentCapacity int = 225
 param modelDeploymentName string = 'abashiri-chat'
-param modelName string = 'gpt-4o'
-param modelVersion string = '2024-11-20'
+param modelName string = 'gpt-5.6-terra'
+param modelVersion string = '2026-07-09'
 
 var namePrefix = 'abashiri-${environmentName}'
 

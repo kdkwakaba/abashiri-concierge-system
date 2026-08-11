@@ -1,5 +1,9 @@
 import pytest
-from abashiri.agents.concierge import Concierge, ExtractedConditions, FoundryConnectionError
+from abashiri.agents.concierge import (
+    Concierge,
+    FoundryConnectionError,
+    _FoundryExtractedConditions,
+)
 from abashiri.agents.framework import AgentFrameworkRunner
 from abashiri.domain.models import TravelerProfile, TravelMode
 
@@ -7,10 +11,10 @@ from abashiri.domain.models import TravelerProfile, TravelMode
 def test_extract_uses_agent_framework(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, object] = {}
 
-    def fake_run_structured(**kwargs: object) -> ExtractedConditions:
+    def fake_run_structured(**kwargs: object) -> _FoundryExtractedConditions:
         captured.update(kwargs)
-        return ExtractedConditions(
-            travel_modes={TravelMode.TRANSIT, TravelMode.WALK},
+        return _FoundryExtractedConditions(
+            travel_modes=[TravelMode.TRANSIT, TravelMode.WALK],
             profile=TravelerProfile.FIRST_VISIT,
             interests={"view"},
             start_hour=10,
@@ -31,7 +35,7 @@ def test_extract_uses_agent_framework(monkeypatch: pytest.MonkeyPatch) -> None:
     assert captured["name"] == "abashiri_concierge"
     assert "構造化" in captured["instructions"]
     assert captured["message"] == "車なしで景色を見て18時までに戻りたいです"
-    assert captured["response_format"] is ExtractedConditions
+    assert captured["response_format"] is _FoundryExtractedConditions
     assert conditions.start_hour == 10
     assert conditions.end_hour == 18
     assert conditions.travel_month is None
@@ -40,6 +44,14 @@ def test_extract_uses_agent_framework(monkeypatch: pytest.MonkeyPatch) -> None:
     assert conditions.departure_location == "網走駅"
     assert conditions.adults == 2
     assert conditions.children == 1
+
+
+def test_foundry_response_schema_does_not_use_unique_items() -> None:
+    properties = _FoundryExtractedConditions.model_json_schema()["properties"]
+    assert all(
+        "uniqueItems" not in properties[property_name]
+        for property_name in ("travel_modes", "interests", "avoided_meal_tags")
+    )
 
 
 def test_rule_extraction_reads_departure_and_party() -> None:

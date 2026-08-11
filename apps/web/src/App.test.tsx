@@ -138,7 +138,7 @@ describe("App", () => {
 
     expect(printArea).not.toContainElement(screen.getByRole("heading", { name: "入れ替え候補" }));
     expect(printArea).not.toContainElement(screen.getByRole("heading", { name: "旅の途中でも、予定は変えられます。" }));
-    expect(screen.getByRole("button", { name: "旅程をPDFでダウンロード" })).toHaveClass("pdf-download");
+    expect(screen.getByRole("button", { name: "PDFでダウンロード" })).toHaveClass("pdf-download");
   });
 
   it("sends the selected replacement candidate when replanning", async () => {

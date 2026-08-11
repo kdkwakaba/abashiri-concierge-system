@@ -6,7 +6,7 @@ from abashiri.planning.itinerary_planner import ItineraryPlanner
 from abashiri.providers.visit_abashiri import VisitAbashiriProvider
 
 
-def test_visit_abashiri_provider_excludes_meal_listings_without_verified_hours(
+def test_visit_abashiri_provider_includes_meal_listings_with_estimated_hours(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fake_fetch(category: str) -> list[dict[str, str]]:
@@ -23,12 +23,33 @@ def test_visit_abashiri_provider_excludes_meal_listings_without_verified_hours(
 
     spots = VisitAbashiriProvider().list_spots()
 
-    assert len(spots) == 3
-    assert {"view", "culture", "activity"} <= {
+    assert len(spots) == 4
+    assert {"view", "culture", "activity", "food"} <= {
         category for spot in spots for category in spot.categories
     }
-    assert all("food" not in spot.categories for spot in spots)
+    assert any("food" in spot.categories for spot in spots)
     assert all(spot.source.url.startswith("https://visit-abashiri.jp/") for spot in spots)
+
+
+def test_visit_abashiri_provider_limits_live_drift_ice_activities_to_winter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_fetch(category: str) -> list[dict[str, str]]:
+        return [
+            {
+                "spotName": "流氷観光砕氷船",
+                "spotHeading": "流氷を観察する体験です。",
+                "spotPermalink": f"/{category}/drift-ice.html",
+                "spotGenre": "船上体験",
+            }
+        ]
+
+    monkeypatch.setattr(VisitAbashiriProvider, "_fetch_catalog", staticmethod(fake_fetch))
+
+    spots = VisitAbashiriProvider().list_spots()
+    activity = next(spot for spot in spots if "activity" in spot.categories)
+
+    assert activity.available_months == {1, 2, 3, 4}
 
 
 def test_planner_reserves_a_meal_slot_when_the_trip_includes_lunch() -> None:

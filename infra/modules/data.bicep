@@ -7,6 +7,7 @@ param namePrefix string
 param planTtlSeconds int
 
 var keyVaultName = '${namePrefix}-${take(uniqueString(subscription().id, resourceGroup().id, namePrefix, 'key-vault'), 6)}-kv'
+var cosmosAccountName = '${namePrefix}-${take(uniqueString(subscription().id, resourceGroup().id, namePrefix, 'cosmos'), 6)}-cosmos'
 
 resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: keyVaultName
@@ -23,7 +24,7 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
 }
 
 resource cosmosAccount 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
-  name: '${namePrefix}-cosmos'
+  name: cosmosAccountName
   location: location
   kind: 'GlobalDocumentDB'
   properties: {

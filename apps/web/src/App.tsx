@@ -265,7 +265,7 @@ export function App() {
             <div className="suggestions"><button type="button" onClick={() => useReplanSuggestion("雨が降ってきました。屋内中心にしてください")}>雨なので屋内を中心に</button><button type="button" onClick={() => useReplanSuggestion("あまり歩けません。移動を短くしてください")}>歩く距離を短く</button><button type="button" onClick={() => useReplanSuggestion("海鮮以外の食事にしてください")}>食事の希望を変える</button></div>
             <div className="replan-input"><input aria-label="再計画条件" value={replanMessage} onChange={(event) => setReplanMessage(event.target.value)} placeholder="例: 風が強くなってきたので、景色は屋内から楽しみたいです" /><button type="button" onClick={replan} disabled={loading || (!replanMessage.trim() && !replacementSpotId)}><span>この条件で見直す</span><b aria-hidden="true">-&gt;</b></button></div>
         </section>
-        <button className="pdf-download" type="button" onClick={downloadItineraryPdf} disabled={exporting} aria-label={exporting ? "PDFを作成中" : "旅程をPDFでダウンロード"}><span>{exporting ? "PDFを作成中" : "PDF"}</span><b aria-hidden="true">-&gt;</b></button>
+        <button className="pdf-download" type="button" onClick={downloadItineraryPdf} disabled={exporting} aria-label={exporting ? "PDFを作成中" : "PDFでダウンロード"}><span>{exporting ? "PDFを作成中" : "PDFでダウンロード"}</span><b aria-hidden="true">-&gt;</b></button>
       </section>
       }
     </main>

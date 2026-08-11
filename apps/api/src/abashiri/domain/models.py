@@ -35,6 +35,8 @@ class Spot(BaseModel):
     close_time: time
     visit_minutes: int = Field(gt=0)
     price_yen: int = Field(ge=0)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
     indoor: bool = False
     meal_tags: set[str] = Field(default_factory=set)
     available_months: set[int] = Field(default_factory=set)
