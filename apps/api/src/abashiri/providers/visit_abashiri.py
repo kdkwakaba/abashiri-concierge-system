@@ -1,7 +1,9 @@
 import json
 import logging
+import re
 import ssl
 from datetime import UTC, datetime, time
+from html import unescape
 from urllib.request import Request, urlopen
 
 import truststore
@@ -44,6 +46,10 @@ class VisitAbashiriProvider:
                 name = listing.get("spotName", "").strip()
                 if not permalink or not name:
                     continue
+                hours = self._listing_hours(category, permalink)
+                if category == "meal" and hours is None:
+                    logger.warning("Skipping meal listing without verified hours: %s", name)
+                    continue
                 spot_id = f"visit-abashiri-{category}-{permalink.rsplit('/', 1)[-1][:-5]}"
                 if spot_id in seen_ids:
                     continue
@@ -59,8 +65,8 @@ class VisitAbashiriProvider:
                         name=name,
                         description=description,
                         categories={category_name, secondary_category},
-                        open_time=time(9, 0),
-                        close_time=time(17, 0),
+                        open_time=hours[0] if hours else time(9, 0),
+                        close_time=hours[1] if hours else time(17, 0),
                         visit_minutes=visit_minutes,
                         price_yen=price_yen,
                         indoor=indoor,
@@ -75,6 +81,30 @@ class VisitAbashiriProvider:
                     )
                 )
         return spots
+
+    def _listing_hours(self, category: str, permalink: str) -> tuple[time, time] | None:
+        if category != "meal":
+            return None
+        try:
+            return self._parse_hours(self._fetch_text(f"{self._base_url}{permalink}"))
+        except OSError as error:
+            logger.warning("Unable to load Visit Abashiri meal details %s: %s", permalink, error)
+            return None
+
+    @staticmethod
+    def _parse_hours(page: str) -> tuple[time, time] | None:
+        text = unescape(re.sub(r"<[^>]+>", " ", page))
+        match = re.search(
+            r"(?:営業時間|Business hours)\s*(\d{1,2}:\d{2})\s*[～〜~-]\s*(\d{1,2}:\d{2})",
+            text,
+            re.IGNORECASE,
+        )
+        if match is None:
+            return None
+        try:
+            return tuple(time.fromisoformat(value) for value in match.groups())  # type: ignore[return-value]
+        except ValueError:
+            return None
 
     @staticmethod
     def _fetch_catalog(category: str) -> list[dict[str, str]]:
@@ -111,7 +141,11 @@ class VisitAbashiriProvider:
 
     @staticmethod
     def _fetch_json(url: str) -> object:
+        return json.loads(VisitAbashiriProvider._fetch_text(url))
+
+    @staticmethod
+    def _fetch_text(url: str) -> str:
         ssl_context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         request = Request(url, headers={"User-Agent": "AbashiriConcierge/1.0"})
         with urlopen(request, timeout=10, context=ssl_context) as response:  # noqa: S310
-            return json.loads(response.read().decode("utf-8"))
+            return response.read().decode("utf-8")

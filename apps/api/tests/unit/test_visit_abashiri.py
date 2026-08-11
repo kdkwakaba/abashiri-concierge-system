@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, time
 
 import pytest
 from abashiri.domain.models import TravelMode, TripRequest
@@ -6,7 +6,7 @@ from abashiri.planning.itinerary_planner import ItineraryPlanner
 from abashiri.providers.visit_abashiri import VisitAbashiriProvider
 
 
-def test_visit_abashiri_provider_includes_meal_listings_with_estimated_hours(
+def test_visit_abashiri_provider_uses_verified_meal_listing_hours(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fake_fetch(category: str) -> list[dict[str, str]]:
@@ -20,6 +20,11 @@ def test_visit_abashiri_provider_includes_meal_listings_with_estimated_hours(
         ]
 
     monkeypatch.setattr(VisitAbashiriProvider, "_fetch_catalog", staticmethod(fake_fetch))
+    monkeypatch.setattr(
+        VisitAbashiriProvider,
+        "_fetch_text",
+        staticmethod(lambda _: "営業時間 17:30～23:00（LO.22:30）"),
+    )
 
     spots = VisitAbashiriProvider().list_spots()
 
@@ -29,6 +34,31 @@ def test_visit_abashiri_provider_includes_meal_listings_with_estimated_hours(
     }
     assert any("food" in spot.categories for spot in spots)
     assert all(spot.source.url.startswith("https://visit-abashiri.jp/") for spot in spots)
+    meal = next(spot for spot in spots if "food" in spot.categories)
+    assert (meal.open_time, meal.close_time) == (time(17, 30), time(23, 0))
+
+
+def test_visit_abashiri_provider_excludes_meals_without_verified_hours(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_fetch(category: str) -> list[dict[str, str]]:
+        return [
+            {
+                "spotName": f"Sample {category} listing",
+                "spotHeading": f"Sample description for {category}",
+                "spotPermalink": f"/{category}/abc123.html",
+                "spotGenre": "",
+            }
+        ]
+
+    monkeypatch.setattr(VisitAbashiriProvider, "_fetch_catalog", staticmethod(fake_fetch))
+    monkeypatch.setattr(
+        VisitAbashiriProvider, "_fetch_text", staticmethod(lambda _: "営業時間未掲載")
+    )
+
+    spots = VisitAbashiriProvider().list_spots()
+
+    assert all("food" not in spot.categories for spot in spots)
 
 
 def test_visit_abashiri_provider_limits_live_drift_ice_activities_to_winter(
