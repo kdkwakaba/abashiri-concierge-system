@@ -122,7 +122,10 @@ class ItineraryPlanner:
                     continue
             if finish > request.end_at:
                 excluded.append(self._excluded(spot, "終了時刻までに戻れません"))
-            elif total_cost + spot.price_yen > request.budget_yen:
+            elif (
+                request.budget_yen is not None
+                and total_cost + spot.price_yen > request.budget_yen
+            ):
                 excluded.append(self._excluded(spot, "予算を超えます"))
             else:
                 items.append(
@@ -183,7 +186,11 @@ class ItineraryPlanner:
         closing = datetime.combine(arrival.date(), spot.close_time, tzinfo=arrival.tzinfo)
         arrival = max(arrival, opening)
         finish = arrival + timedelta(minutes=spot.visit_minutes)
-        if finish > closing or finish > request.end_at or spot.price_yen > request.budget_yen:
+        if (
+            finish > closing
+            or finish > request.end_at
+            or (request.budget_yen is not None and spot.price_yen > request.budget_yen)
+        ):
             return None
         return ItineraryItem(
             spot=spot,
@@ -223,7 +230,10 @@ class ItineraryPlanner:
                 continue
             if (
                 finish <= request.end_at
-                and total_cost + spot.price_yen <= request.budget_yen
+                and (
+                    request.budget_yen is None
+                    or total_cost + spot.price_yen <= request.budget_yen
+                )
             ):
                 return ItineraryItem(
                     spot=spot,
@@ -273,7 +283,18 @@ class ItineraryPlanner:
             return "訪問済みのため除外しました"
         if spot.meal_tags & request.avoided_meal_tags:
             return "食事制約に合いません"
+        if spot.available_months and not ItineraryPlanner._is_available_during_trip(spot, request):
+            return "この時期は営業・見頃の対象外です"
         return None
+
+    @staticmethod
+    def _is_available_during_trip(spot: Spot, request: TripRequest) -> bool:
+        trip_day = request.start_at.date()
+        while trip_day <= request.end_at.date():
+            if trip_day.month in spot.available_months:
+                return True
+            trip_day += timedelta(days=1)
+        return False
 
     @staticmethod
     def _score(spot: Spot, request: TripRequest) -> int:

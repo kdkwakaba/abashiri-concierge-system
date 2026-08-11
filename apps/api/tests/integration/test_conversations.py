@@ -22,6 +22,29 @@ def test_conversation_returns_a_timed_plan_and_explanations() -> None:
     assert any(item["kind"] == "meal" for item in body["itinerary"]["items"])
 
 
+def test_conversation_uses_an_uncapped_budget_and_daytime_defaults() -> None:
+    response = client.post("/api/conversations", json={"message": "網走を観光したいです"})
+
+    assert response.status_code == 200
+    request = response.json()["request"]
+    assert request["budget_yen"] is None
+    assert request["start_at"].endswith("10:00:00+09:00")
+    assert request["end_at"].endswith("20:00:00+09:00")
+
+
+def test_conversation_uses_month_and_duration_from_the_prompt() -> None:
+    response = client.post(
+        "/api/conversations",
+        json={"message": "2月に網走を2日間観光したいです"},
+    )
+
+    assert response.status_code == 200
+    request = response.json()["request"]
+    assert request["start_at"][5:7] == "02"
+    assert request["end_at"][5:7] == "02"
+    assert request["start_at"][8:10] != request["end_at"][8:10]
+
+
 def test_conversation_stream_reports_progress_and_the_itinerary() -> None:
     response = client.post(
         "/api/conversations/stream",

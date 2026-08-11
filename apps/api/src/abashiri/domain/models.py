@@ -37,6 +37,7 @@ class Spot(BaseModel):
     price_yen: int = Field(ge=0)
     indoor: bool = False
     meal_tags: set[str] = Field(default_factory=set)
+    available_months: set[int] = Field(default_factory=set)
     source: Source
 
 
@@ -78,7 +79,7 @@ class TripRequest(BaseModel):
     party: list[PartyMember] = Field(
         default_factory=lambda: [PartyMember(kind="adult", count=1)]
     )
-    budget_yen: int = Field(default=5000, ge=0)
+    budget_yen: int | None = Field(default=None, ge=0)
     travel_modes: set[TravelMode] = Field(default_factory=lambda: {TravelMode.WALK})
     profile: TravelerProfile = TravelerProfile.FIRST_VISIT
     visited_spot_ids: set[str] = Field(default_factory=set)

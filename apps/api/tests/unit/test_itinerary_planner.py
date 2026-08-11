@@ -128,6 +128,53 @@ def test_planner_scores_activities_for_multiple_adults() -> None:
     assert ItineraryPlanner._score(activity, request) == 2
 
 
+def test_planner_does_not_apply_a_budget_cap_when_it_is_not_specified() -> None:
+    expensive_spot = list_spots()[0].model_copy(update={"price_yen": 10000})
+    request = TripRequest(
+        message="予算は決めていません",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        budget_yen=None,
+    )
+
+    itinerary = ItineraryPlanner([expensive_spot]).plan(request)
+
+    assert [item.spot.id for item in itinerary.items] == [expensive_spot.id]
+
+
+def test_planner_excludes_spots_outside_their_available_season() -> None:
+    drift_ice_cruise = list_spots()[0].model_copy(
+        update={"id": "aurora-drift-ice-cruise", "available_months": {1, 2, 3, 4}}
+    )
+    request = TripRequest(
+        message="流氷を見たい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        interests={"view"},
+    )
+
+    itinerary = ItineraryPlanner([drift_ice_cruise]).plan(request)
+
+    assert not itinerary.items
+    assert itinerary.excluded[0].reason == "この時期は営業・見頃の対象外です"
+
+
+def test_planner_includes_spots_during_their_available_season() -> None:
+    drift_ice_cruise = list_spots()[0].model_copy(
+        update={"id": "aurora-drift-ice-cruise", "available_months": {1, 2, 3, 4}}
+    )
+    request = TripRequest(
+        message="流氷を見たい",
+        start_at=datetime(2026, 2, 6, 10, 0),
+        end_at=datetime(2026, 2, 6, 20, 0),
+        interests={"view"},
+    )
+
+    itinerary = ItineraryPlanner([drift_ice_cruise]).plan(request)
+
+    assert [item.spot.id for item in itinerary.items] == [drift_ice_cruise.id]
+
+
 def test_planner_excludes_a_restaurant_that_cannot_finish_before_closing() -> None:
     restaurant = Spot(
         id="closing-soon-restaurant",

@@ -1,7 +1,12 @@
+from abashiri.agents.instruction_loader import load_instruction
 from abashiri.domain.models import AgentRecommendation
 
 
 class FoodAgent:
+    @property
+    def instructions(self) -> str:
+        return load_instruction("food")
+
     def recommend(self) -> AgentRecommendation:
         return AgentRecommendation(
             agent="food",

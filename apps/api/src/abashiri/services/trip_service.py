@@ -1,5 +1,6 @@
 import os
-from datetime import datetime
+from calendar import monthrange
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from abashiri.agents.concierge import Concierge
@@ -17,8 +18,9 @@ from abashiri.providers.catalog import CatalogProvider
 from abashiri.providers.cosmos_plan_store import PlanStore
 from abashiri.providers.visit_abashiri import VisitAbashiriProvider
 
-_DEFAULT_START = datetime(2026, 8, 6, 15, 0)
-_DEFAULT_END = datetime(2026, 8, 6, 18, 0)
+_ABASHIRI_TIMEZONE = timezone(timedelta(hours=9), name="JST")
+_DEFAULT_START_HOUR = 10
+_DEFAULT_END_HOUR = 20
 
 
 class TripService:
@@ -47,12 +49,37 @@ class TripService:
 
     def create_plan(self, conversation: ConversationRequest) -> ConversationResponse:
         conditions = self._concierge.extract(conversation.message)
-        start_at = conversation.start_at or _DEFAULT_START.replace(
-            hour=conditions.start_hour or _DEFAULT_START.hour
+        default_date = datetime.now(_ABASHIRI_TIMEZONE).date()
+        current_date = datetime.now(_ABASHIRI_TIMEZONE).date()
+        default_date = current_date.replace(
+            month=conditions.travel_month or current_date.month,
+            day=min(
+                current_date.day,
+                monthrange(current_date.year, conditions.travel_month or current_date.month)[1],
+            ),
         )
-        end_at = conversation.end_at or _DEFAULT_END.replace(
-            hour=conditions.end_hour or _DEFAULT_END.hour
+        start_at = conversation.start_at or datetime.combine(
+            default_date,
+            datetime.min.time(),
+            tzinfo=_ABASHIRI_TIMEZONE,
+        ).replace(
+            hour=(
+                conditions.start_hour
+                if conditions.start_hour is not None
+                else _DEFAULT_START_HOUR
+            )
         )
+        end_at = conversation.end_at or datetime.combine(
+            start_at.date(),
+            datetime.min.time(),
+            tzinfo=start_at.tzinfo,
+        ).replace(
+            hour=(
+                conditions.end_hour if conditions.end_hour is not None else _DEFAULT_END_HOUR
+            )
+        )
+        if conversation.end_at is None and conditions.travel_days:
+            end_at += timedelta(days=conditions.travel_days - 1)
         party = [
             PartyMember(
                 kind="adult",
@@ -72,17 +99,28 @@ class TripService:
             end_at=end_at,
             departure_location=conditions.departure_location or "網走駅",
             party=party,
-            budget_yen=conversation.budget_yen or conditions.budget_yen or 5000,
+            budget_yen=(
+                conversation.budget_yen
+                if conversation.budget_yen is not None
+                else conditions.budget_yen
+            ),
             travel_modes=conditions.travel_modes,
             profile=conditions.profile,
             interests=conditions.interests,
             avoided_meal_tags=conditions.avoided_meal_tags,
         )
         missing = []
-        if conversation.end_at is None and conditions.end_hour is None:
-            missing.append("終了時刻は18時として仮定しています")
+        if (
+            conversation.start_at is None
+            and conditions.start_hour is None
+            and conversation.end_at is None
+            and conditions.end_hour is None
+        ):
+            missing.append("開始時刻は10時、終了時刻は20時として仮定しています")
+        elif conversation.end_at is None and conditions.end_hour is None:
+            missing.append("終了時刻は20時として仮定しています")
         if conversation.budget_yen is None and conditions.budget_yen is None:
-            missing.append("予算は5,000円として仮定しています")
+            missing.append("予算の上限は設定していません")
         if conditions.departure_location is None:
             missing.append("出発地は網走駅として仮定しています")
         response = ConversationResponse(
