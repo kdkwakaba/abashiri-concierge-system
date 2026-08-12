@@ -269,7 +269,10 @@ export function App() {
           previous_itinerary: plan.itinerary,
         }),
       });
-      if (!response.ok) throw new Error("再計画の作成に失敗しました。");
+      if (!response.ok) {
+        const detail = await response.json().catch(() => null) as { detail?: string } | null;
+        throw new Error(detail?.detail ?? "再計画の作成に失敗しました。");
+      }
       const result = (await response.json()) as Plan;
       showPlan(result);
       setProgress(["条件を更新し、制約を再検証しました。"]);

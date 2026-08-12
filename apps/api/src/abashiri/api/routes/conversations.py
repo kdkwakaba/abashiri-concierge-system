@@ -1,4 +1,9 @@
 from abashiri.agents.concierge import FoundryConnectionError
+from abashiri.api.input_safety import (
+    PromptSafetyError,
+    validate_replan_prompt,
+    validate_trip_prompt,
+)
 from abashiri.api.sse import event_stream
 from abashiri.domain.models import (
     ConversationRequest,
@@ -17,7 +22,10 @@ service = TripService()
 @router.post("", response_model=ConversationResponse)
 async def create_conversation(request: ConversationRequest) -> ConversationResponse:
     try:
+        validate_trip_prompt(request.message)
         return service.create_plan(request)
+    except PromptSafetyError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
     except FoundryConnectionError as error:
         raise HTTPException(
             status_code=502,
@@ -27,13 +35,20 @@ async def create_conversation(request: ConversationRequest) -> ConversationRespo
 
 @router.post("/replan", response_model=ReplanResponse)
 async def replan_conversation(request: ReplanRequest) -> ReplanResponse:
-    return service.replan(request)
+    try:
+        validate_replan_prompt(request.update_message)
+        return service.replan(request)
+    except PromptSafetyError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 @router.post("/stream")
 async def stream_conversation(request: ConversationRequest) -> StreamingResponse:
     try:
+        validate_trip_prompt(request.message)
         response = service.create_plan(request)
+    except PromptSafetyError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
     except FoundryConnectionError as error:
         raise HTTPException(
             status_code=502,

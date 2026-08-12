@@ -131,7 +131,7 @@ class Itinerary(BaseModel):
 
 
 class ConversationRequest(BaseModel):
-    message: str = Field(min_length=1)
+    message: str = Field(min_length=1, max_length=500)
     start_at: datetime | None = None
     end_at: datetime | None = None
     budget_yen: int | None = Field(default=None, ge=0)
@@ -152,7 +152,7 @@ class AgentRecommendation(BaseModel):
 
 class ReplanRequest(BaseModel):
     request: TripRequest
-    update_message: str = Field(min_length=1)
+    update_message: str = Field(min_length=1, max_length=500)
     replacement_spot_id: str | None = None
     previous_itinerary: Itinerary | None = None
 

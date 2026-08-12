@@ -86,3 +86,29 @@ def test_replan_compares_against_the_previously_shown_itinerary() -> None:
     current_ids = {item.spot.id for item in result.itinerary.items}
     assert result.diff.added_spot_ids == sorted(current_ids - previous_ids)
     assert result.diff.removed_spot_ids == sorted(previous_ids - current_ids)
+
+
+def test_replan_keeps_the_existing_seed_for_partial_changes() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="景色と食事を楽しみたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.TRANSIT},
+        interests={"view", "food"},
+        recommendation_seed=123,
+    )
+    previous_itinerary = service._planner.plan(request)
+
+    result = service.replan(
+        ReplanRequest(
+            request=request,
+            update_message="海鮮以外の食事に変更して、観光の予定は残してください",
+            previous_itinerary=previous_itinerary,
+        )
+    )
+
+    assert result.request.recommendation_seed == request.recommendation_seed
+    assert {
+        item.spot.id for item in result.itinerary.items if item.kind == "visit"
+    } == {item.spot.id for item in previous_itinerary.items if item.kind == "visit"}
