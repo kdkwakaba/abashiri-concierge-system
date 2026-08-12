@@ -78,6 +78,7 @@ class TripRequest(BaseModel):
     start_at: datetime
     end_at: datetime
     departure_location: str = "網走駅"
+    return_location: str = "網走駅"
     party: list[PartyMember] = Field(
         default_factory=lambda: [PartyMember(kind="adult", count=1)]
     )
@@ -114,7 +115,7 @@ class ItineraryItem(BaseModel):
     end_at: datetime
     travel_minutes: int = Field(ge=0)
     travel_minutes_by_mode: dict[TravelMode, int]
-    kind: Literal["visit", "meal"] = "visit"
+    kind: Literal["visit", "meal", "return"] = "visit"
     selection_reason: str
 
 

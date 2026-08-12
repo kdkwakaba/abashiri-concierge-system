@@ -32,6 +32,19 @@ def test_conversation_uses_an_uncapped_budget_and_daytime_defaults() -> None:
     assert request["end_at"].endswith("20:00:00+09:00")
 
 
+def test_conversation_preserves_minutes_in_the_requested_return_time() -> None:
+    response = client.post(
+        "/api/conversations",
+        json={"message": "網走を観光して16時半までに戻りたいです"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["request"]["end_at"].endswith("16:30:00+09:00")
+    assert body["request"]["return_location"] == "網走駅"
+    assert body["itinerary"]["items"][-1]["kind"] == "return"
+
+
 def test_conversation_uses_month_and_duration_from_the_prompt() -> None:
     response = client.post(
         "/api/conversations",

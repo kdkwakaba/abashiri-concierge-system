@@ -82,7 +82,7 @@ class ItineraryPlanner:
                 and current_time < meal_target
                 and current_time
                 + timedelta(
-                    minutes=self._minimum_travel_minutes(current_spot, spot, request)
+                    minutes=self._minimum_travel_minutes(current_spot, spot, request, current_time)
                     + spot.visit_minutes
                 )
                 > meal_target
@@ -99,13 +99,18 @@ class ItineraryPlanner:
                 meal_item = meal_item or self._estimated_meal(request, current_time, meal_target)
                 if meal_item is not None and self._fits_budget(
                     total_cost, meal_item.spot, request
+                ) and self._can_return_by(
+                    meal_item.spot if self._coordinates(meal_item.spot) is not None else current_spot,
+                    meal_item.end_at,
+                    request,
                 ):
                     items.append(meal_item)
                     total_cost += self._cost_for_spot(meal_item.spot, request)
                     current_time = meal_item.end_at
                     meal_scheduled = True
-                    current_spot = meal_item.spot
-            travel = self._travel(current_spot, spot, request.travel_modes)
+                    if self._coordinates(meal_item.spot) is not None:
+                        current_spot = meal_item.spot
+            travel = self._travel(current_spot, spot, request.travel_modes, current_time)
             if travel is None:
                 excluded.append(
                     self._excluded(spot, self._travel_exclusion_reason(current_spot, spot))
@@ -132,6 +137,13 @@ class ItineraryPlanner:
                     meal_target = self._meal_target(request, current_time)
                     meal_scheduled = False
                     visits_on_day = 0
+                    travel = self._travel(current_spot, spot, request.travel_modes, current_time)
+                    if travel is None:
+                        excluded.append(
+                            self._excluded(spot, self._travel_exclusion_reason(current_spot, spot))
+                        )
+                        continue
+                    travel_minutes, travel_minutes_by_mode = travel
                     arrival = current_time + timedelta(minutes=travel_minutes)
                     finish = arrival + timedelta(minutes=spot.visit_minutes)
                     opening = datetime.combine(
@@ -145,8 +157,13 @@ class ItineraryPlanner:
                 if finish > closing or finish > request.end_at:
                     excluded.append(self._excluded(spot, "終了時刻までに見学を完了できません"))
                     continue
+            return_item = self._return_item(spot, finish, request)
             if finish > request.end_at:
                 excluded.append(self._excluded(spot, "終了時刻までに戻れません"))
+            elif finish.date() == request.end_at.date() and (
+                return_item is None or return_item.end_at > request.end_at
+            ):
+                excluded.append(self._excluded(spot, f"{request.return_location}への帰着時刻に間に合いません"))
             elif (
                 request.budget_yen is not None
                 and not self._fits_budget(total_cost, spot, request)
@@ -180,10 +197,26 @@ class ItineraryPlanner:
                 current_spot,
             )
             meal_item = meal_item or self._estimated_meal(request, current_time, meal_target)
-            if meal_item is not None and self._fits_budget(total_cost, meal_item.spot, request):
+            if (
+                meal_item is not None
+                and self._fits_budget(total_cost, meal_item.spot, request)
+                and self._can_return_by(
+                    meal_item.spot if self._coordinates(meal_item.spot) is not None else current_spot,
+                    meal_item.end_at,
+                    request,
+                )
+            ):
                 items.append(meal_item)
                 total_cost += self._cost_for_spot(meal_item.spot, request)
+                current_time = meal_item.end_at
                 meal_scheduled = True
+                if self._coordinates(meal_item.spot) is not None:
+                    current_spot = meal_item.spot
+
+        if items:
+            return_item = self._return_item(current_spot, current_time, request)
+            if return_item is not None:
+                items.append(return_item)
 
         return Itinerary(
             items=items,
@@ -192,7 +225,7 @@ class ItineraryPlanner:
             total_cost_yen=total_cost,
             summary="条件を満たす候補を、移動と滞在時間を含めて時刻順に並べました。",
             assumptions=[
-                f"出発地は{request.departure_location}です。移動時間は距離から算出した概算で、徒歩・車・公共交通機関を比較して表示します。徒歩で1時間以上の区間は車または公共交通機関を前提にしています。",
+                f"出発地は{request.departure_location}、帰着地は{request.return_location}です。移動時間は距離から算出した概算で、徒歩・車・公共交通機関を比較して表示します。公共交通機関は出発時刻に応じた待ち時間を加えています。徒歩で1時間以上の区間は車または公共交通機関を前提にしています。",
                 f"同行者は{self._party_summary(request)}です。年齢層に配慮して提案しています。",
                 "営業時間と提供内容は出発前に公式情報で確認してください。",
                 *(
@@ -220,7 +253,7 @@ class ItineraryPlanner:
             alternatives.append(alternative)
 
     def _replacement_item(self, spot: Spot, request: TripRequest) -> ItineraryItem | None:
-        travel = self._travel(None, spot, request.travel_modes)
+        travel = self._travel(None, spot, request.travel_modes, request.start_at)
         if travel is None:
             return None
         travel_minutes, travel_minutes_by_mode = travel
@@ -233,6 +266,13 @@ class ItineraryPlanner:
             finish > closing
             or finish > request.end_at
             or not self._fits_budget(0, spot, request)
+            or (
+                finish.date() == request.end_at.date()
+                and (
+                    (return_item := self._return_item(spot, finish, request)) is None
+                    or return_item.end_at > request.end_at
+                )
+            )
         ):
             return None
         return ItineraryItem(
@@ -258,7 +298,7 @@ class ItineraryPlanner:
         for spot in candidates:
             if spot.meal_tags & request.avoided_meal_tags:
                 continue
-            travel = self._travel(current_spot, spot, request.travel_modes)
+            travel = self._travel(current_spot, spot, request.travel_modes, current_time)
             if travel is None:
                 if not any(candidate.spot_id == spot.id for candidate in excluded):
                     excluded.append(
@@ -281,6 +321,13 @@ class ItineraryPlanner:
                 continue
             if (
                 finish <= request.end_at
+                and (
+                    finish.date() != request.end_at.date()
+                    or (
+                        (return_item := self._return_item(spot, finish, request)) is not None
+                        and return_item.end_at <= request.end_at
+                    )
+                )
                 and (
                     request.budget_yen is None
                     or self._fits_budget(total_cost, spot, request)
@@ -358,15 +405,15 @@ class ItineraryPlanner:
         return ExcludedCandidate(spot_id=spot.id, spot_name=spot.name, reason=reason)
 
     def _minimum_travel_minutes(
-        self, origin: Spot | None, destination: Spot, request: TripRequest
+        self, origin: Spot | None, destination: Spot, request: TripRequest, departure_at: datetime
     ) -> int:
-        travel = self._travel(origin, destination, request.travel_modes)
+        travel = self._travel(origin, destination, request.travel_modes, departure_at)
         return travel[0] if travel is not None else 60
 
     def _travel(
-        self, origin: Spot | None, destination: Spot, modes: set[TravelMode]
+        self, origin: Spot | None, destination: Spot, modes: set[TravelMode], departure_at: datetime
     ) -> tuple[int, dict[TravelMode, int]] | None:
-        minutes_by_mode = self._travel_minutes_by_mode(origin, destination)
+        minutes_by_mode = self._travel_minutes_by_mode(origin, destination, departure_at)
         if not minutes_by_mode:
             return None
         permitted = {mode: minutes_by_mode[mode] for mode in modes if mode in minutes_by_mode}
@@ -377,7 +424,7 @@ class ItineraryPlanner:
         return min(permitted.values()), minutes_by_mode
 
     def _travel_minutes_by_mode(
-        self, origin: Spot | None, destination: Spot
+        self, origin: Spot | None, destination: Spot, departure_at: datetime
     ) -> dict[TravelMode, int]:
         origin_coordinates = self._coordinates(origin) if origin else self._ABASHIRI_STATION
         destination_coordinates = self._coordinates(destination)
@@ -388,9 +435,65 @@ class ItineraryPlanner:
         return {
             TravelMode.WALK: ceil(distance_km / self._WALKING_SPEED_KMH * 60),
             TravelMode.CAR: car_minutes,
-            TravelMode.TRANSIT: ceil(distance_km / self._TRANSIT_SPEED_KMH * 60 + 15),
+            TravelMode.TRANSIT: ceil(distance_km / self._TRANSIT_SPEED_KMH * 60)
+            + self._transit_wait_minutes(departure_at),
             TravelMode.TAXI: car_minutes + 3,
         }
+
+    @staticmethod
+    def _transit_wait_minutes(departure_at: datetime) -> int:
+        departure_hour = departure_at.hour
+        if 7 <= departure_hour < 9 or 16 <= departure_hour < 18:
+            return 10
+        if 9 <= departure_hour < 18:
+            return 20
+        if 18 <= departure_hour < 20:
+            return 30
+        return 45
+
+    def _return_item(
+        self, origin: Spot | None, departure_at: datetime, request: TripRequest
+    ) -> ItineraryItem | None:
+        station = Spot(
+            id="return-abashiri-station",
+            name=f"{request.return_location}へ戻る",
+            description=f"{request.end_at.strftime('%H:%M')}までに{request.return_location}へ戻る移動です。",
+            categories={"transport"},
+            open_time=time(0, 0),
+            close_time=time(23, 59),
+            visit_minutes=1,
+            price_yen=0,
+            latitude=self._ABASHIRI_STATION[0],
+            longitude=self._ABASHIRI_STATION[1],
+            source={
+                "name": "網走駅",
+                "url": "https://www.jrhokkaido.co.jp/network/station/station.html#4500",
+                "retrieved_at": request.start_at,
+                "needs_confirmation": True,
+            },
+        )
+        travel = self._travel(origin, station, request.travel_modes, departure_at)
+        if travel is None:
+            return None
+        travel_minutes, travel_minutes_by_mode = travel
+        arrival = departure_at + timedelta(minutes=travel_minutes)
+        return ItineraryItem(
+            spot=station,
+            start_at=departure_at,
+            end_at=arrival,
+            travel_minutes=travel_minutes,
+            travel_minutes_by_mode=travel_minutes_by_mode,
+            kind="return",
+            selection_reason=f"終了時刻までに{request.return_location}へ戻れるよう、復路を確保しました。",
+        )
+
+    def _can_return_by(
+        self, origin: Spot | None, departure_at: datetime, request: TripRequest
+    ) -> bool:
+        if departure_at.date() != request.end_at.date():
+            return True
+        return_item = self._return_item(origin, departure_at, request)
+        return return_item is not None and return_item.end_at <= request.end_at
 
     def _travel_exclusion_reason(self, origin: Spot | None, destination: Spot) -> str:
         origin_coordinates = self._coordinates(origin) if origin else self._ABASHIRI_STATION

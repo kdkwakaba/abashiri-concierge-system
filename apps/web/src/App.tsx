@@ -11,7 +11,7 @@ type Item = {
   end_at: string;
   travel_minutes: number;
   travel_minutes_by_mode: Partial<Record<"walk" | "car" | "transit" | "taxi", number>>;
-  kind: "visit" | "meal";
+  kind: "visit" | "meal" | "return";
   selection_reason: string;
 };
 type Plan = {
@@ -35,6 +35,62 @@ type Plan = {
 const example = "網走駅から出発します。16時半までに戻りたいです。車は使わず、海が見える場所と地元らしい食事を楽しみたいです。";
 const apiBaseUrl = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 const apiUrl = `${apiBaseUrl}/api/conversations/stream`;
+const ABASHIRI_TRIVIA = [
+  "網走はオホーツク海に面し、冬には流氷が海岸近くまで訪れます。",
+  "網走湖は四季で表情が変わり、冬にはワカサギ釣りでも親しまれます。",
+  "オホーツク流氷館では、本物の流氷に触れられる体感展示があります。",
+  "天都山からは網走湖、能取湖、オホーツク海を一望できます。",
+  "博物館網走監獄は、歴史的な建物を移築・復原して公開する野外博物館です。",
+  "モヨロ貝塚は、オホーツク文化を今に伝える国指定史跡です。",
+  "能取岬は草原と断崖、灯台、水平線が広がる景勝地です。",
+  "網走港は、流氷観光船おーろらの発着地として知られています。",
+  "メルヘンの丘は、畑と木々がつくる農村風景の撮影地です。",
+  "濤沸湖はラムサール条約湿地に登録されています。",
+  "網走市立郷土博物館は、北海道でも特に古い博物館建築の一つです。",
+  "北海道立北方民族博物館では、北方地域の暮らしと文化を紹介しています。",
+  "網走市立美術館では、地域ゆかりの作品や企画展を楽しめます。",
+  "道の駅 流氷街道網走は、港の景色と地元の品を楽しめる場所です。",
+  "網走神社は市街地散策の途中に立ち寄りやすい歴史ある神社です。",
+  "網走は冬の流氷だけでなく、夏の花畑や湖畔の風景も魅力です。",
+  "フラワーガーデン はな・てんとは、天都山の山麓に広がる花畑です。",
+  "網走の流氷は、主にロシア沿岸のアムール川周辺から流れてきます。",
+  "流氷が見られる時期や接岸状況は、年ごとの海況で変わります。",
+  "オホーツク海は、日本で流氷を観察できる代表的な海域です。",
+  "網走周辺では、海、湖、湿地、丘陵と多様な景観を一日で巡れます。",
+  "冬の網走では、防寒に加えて滑りにくい靴を用意すると歩きやすくなります。",
+  "能取湖は秋のサンゴ草でも知られ、季節ごとに異なる景色が見られます。",
+  "網走湖畔は、朝夕の光で湖面の色合いが変わります。",
+  "網走には、先史時代から近代まで多層的な歴史を学べる施設があります。",
+  "オホーツク文化は、海と深く結びついた北方の文化として知られています。",
+  "網走監獄の歴史は、北海道開拓の歩みを知る手がかりの一つです。",
+  "網走の海辺では、風が強い日ほど体感温度が下がりやすくなります。",
+  "天都山の展望は、空気が澄む季節に遠くの山並みまで見渡せます。",
+  "網走の海鮮は、季節によって楽しめる魚介が変わります。",
+  "流氷観光船は、運航可否が天候や流氷の状況に左右されます。",
+  "網走駅は、市街地と周辺観光を結ぶ旅の起点として便利です。",
+  "網走では、屋内施設と海辺の景観を組み合わせると天候に対応しやすくなります。",
+  "濤沸湖では、渡り鳥をはじめとする野鳥観察が楽しまれています。",
+  "網走の夏は、朝夕に羽織りが必要になる日もあります。",
+  "海沿いの景観地では、霧で見通しが変わることがあります。",
+  "オホーツク流氷館の展望スペースからは、天都山周辺の眺めを楽しめます。",
+  "網走港周辺は、港町らしい景色を短時間でも楽しみやすいエリアです。",
+  "メルヘンの丘は、日没前後に柔らかな光が差すことがあります。",
+  "網走市内の博物館は、雨や強風の日の観光先としても選びやすいです。",
+  "網走の地名や文化には、アイヌ語に由来するものが数多くあります。",
+  "冬のオホーツク海では、流氷の動きが風向きと海流の影響を受けます。",
+  "網走湖は、網走川を通じてオホーツク海へつながっています。",
+  "網走の観光では、出発前に施設の営業時間と運行情報を確かめるのが安心です。",
+  "春から秋にかけては、網走周辺の湿地や湖畔で多様な草花を観察できます。",
+  "網走の秋は、湖や丘の景色に落ち着いた色合いが加わります。",
+  "冬の屋外観光では、手袋と首元を覆う防寒具があると快適です。",
+  "網走の海と湖は近い距離にあり、同じ日に異なる水辺の景色を楽しめます。",
+  "網走では、景観地の移動時間が天候や道路状況で変わることがあります。",
+  "旅程に余白をつくると、網走らしい空や海の変化をゆっくり味わえます。",
+] as const;
+
+function randomTrivia() {
+  return ABASHIRI_TRIVIA[Math.floor(Math.random() * ABASHIRI_TRIVIA.length)];
+}
 
 function formatTime(value: string) {
   return new Intl.DateTimeFormat("ja-JP", { hour: "2-digit", minute: "2-digit" }).format(new Date(value));
@@ -76,7 +132,7 @@ function ItineraryItemCard({
   return <article className="timeline-item">
     <time className="start-time" dateTime={item.start_at}>{formatTime(item.start_at)}</time>
     <div className="timeline-content">
-      <p className="item-kind">{item.kind === "meal" ? "食事の時間" : "立ち寄り"}</p><h3>{item.spot.name}</h3><p>{item.spot.description}</p>{formatTravelModes(item.travel_minutes_by_mode) && <p className="travel">移動目安: {formatTravelModes(item.travel_minutes_by_mode)}</p>}<p className="reason">{item.selection_reason}</p>
+      <p className="item-kind">{item.kind === "meal" ? "食事の時間" : item.kind === "return" ? "帰着" : "立ち寄り"}</p><h3>{item.spot.name}</h3><p>{item.spot.description}</p>{formatTravelModes(item.travel_minutes_by_mode) && <p className="travel">移動目安: {formatTravelModes(item.travel_minutes_by_mode)}</p>}<p className="reason">{item.selection_reason}</p>
       <p className="source">出典: <a href={item.spot.source.url} target="_blank" rel="noreferrer">{item.spot.source.name}</a><span>{formatDate(item.spot.source.retrieved_at)}取得</span></p>
       {onSelectReplacement && <button className="replacement-button" type="button" onClick={onSelectReplacement} aria-pressed={selected}>{selected ? "入れ替え候補に選択中" : "この候補に入れ替える"}</button>}
     </div>
@@ -84,11 +140,11 @@ function ItineraryItemCard({
   </article>;
 }
 
-function ThinkingPanel({ progress, isReplanning }: { progress: string[]; isReplanning: boolean }) {
+function ThinkingPanel({ progress, isReplanning, trivia }: { progress: string[]; isReplanning: boolean; trivia: string }) {
   const steps = progress.length > 0 ? progress : ["ご希望を読み取り、旅の条件を整えています。"];
   return <section className="thinking-panel" aria-live="polite" aria-label="コンシェルジュの検討状況">
     <div className="current-ring" aria-hidden="true"><i /><i /><i /></div>
-    <div><p className="eyebrow">ABASHIRI AI CONCIERGE</p><h2>コンシェルジュが{isReplanning ? "旅程を再検討中です" : "旅を検討中です"}</h2><p>{isReplanning ? "新しい条件と時間、移動、予算のバランスを確認しています。" : "海辺の時間を大切に、立ち寄る順番を組み立てています。"}</p></div>
+    <div><p className="eyebrow">ABASHIRI AI CONCIERGE</p><h2>コンシェルジュが{isReplanning ? "旅程を再検討中です" : "旅を検討中です"}</h2><p>{isReplanning ? "新しい条件と時間、移動、予算のバランスを確認しています。" : "海辺の時間を大切に、立ち寄る順番を組み立てています。"}</p><p className="trivia">網走メモ: {trivia}</p></div>
     <ol className="thinking-steps">{steps.map((step, index) => <li key={`${step}-${index}`}><span>{String(index + 1).padStart(2, "0")}</span>{step}</li>)}</ol>
   </section>;
 }
@@ -104,6 +160,8 @@ export function App() {
   const [replacementSpotId, setReplacementSpotId] = useState<string | null>(null);
   const [resultVersion, setResultVersion] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [trivia, setTrivia] = useState(randomTrivia);
+  const submissionIdRef = useRef(0);
   const conversationRef = useRef<HTMLElement>(null);
   const resultsRef = useRef<HTMLElement>(null);
   const itineraryRef = useRef<HTMLDivElement>(null);
@@ -122,13 +180,24 @@ export function App() {
     return () => window.cancelAnimationFrame(frame);
   }, [plan, resultVersion]);
 
+  useEffect(() => {
+    if (!loading) return;
+    setTrivia(randomTrivia());
+    const timer = window.setInterval(() => setTrivia(randomTrivia()), 15_000);
+    return () => window.clearInterval(timer);
+  }, [loading]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const submissionId = submissionIdRef.current + 1;
+    submissionIdRef.current = submissionId;
     setLoading(true);
     setError(null);
     setPlan(null);
     setProgress([]);
     setIsReplanning(false);
+    setReplanMessage("");
+    setReplacementSpotId(null);
     try {
       const response = await fetch(apiUrl, {
         method: "POST",
@@ -141,13 +210,14 @@ export function App() {
       }
       for (const eventBlock of (await response.text()).trim().split("\n\n")) {
         const [event, data] = eventBlock.split("\n");
+        if (submissionId !== submissionIdRef.current) return;
         if (event === "event: progress") setProgress((items) => [...items, data.replace("data: ", "")]);
         if (event === "event: itinerary") showPlan(JSON.parse(data.replace("data: ", "")) as Plan);
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "通信に失敗しました。");
+      if (submissionId === submissionIdRef.current) setError(caught instanceof Error ? caught.message : "通信に失敗しました。");
     } finally {
-      setLoading(false);
+      if (submissionId === submissionIdRef.current) setLoading(false);
     }
   }
 
@@ -249,12 +319,12 @@ export function App() {
           </div>
           <div className="form-footer">
             <p>営業時間、予算、移動時間を確かめながら、無理のない順番を提案します。</p>
-            <button type="submit" disabled={loading}><span>AIに旅を相談する</span><b aria-hidden="true">-&gt;</b></button>
+            <button type="submit" disabled={loading}><span>旅を相談する</span><b aria-hidden="true">-&gt;</b></button>
           </div>
         </form>
         {error && <p className="error" role="alert">{error}</p>}
       </section>
-      {loading && <div className="loading-overlay" role="status" aria-live="polite"><ThinkingPanel progress={progress} isReplanning={isReplanning} /></div>}
+      {loading && <div className="loading-overlay" role="status" aria-live="polite"><ThinkingPanel progress={progress} isReplanning={isReplanning} trivia={trivia} /></div>}
       {plan && <section className="results" ref={resultsRef} aria-live="polite" aria-labelledby="itinerary-title">
         <div className="section-heading"><p className="section-number">02</p><div><p className="eyebrow">YOUR ITINERARY</p><h2 id="itinerary-title">旅のしおり</h2></div></div>
         <div ref={itineraryRef} className="itinerary-print-area">

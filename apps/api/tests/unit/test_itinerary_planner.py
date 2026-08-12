@@ -295,6 +295,61 @@ def test_planner_uses_transit_when_walking_would_take_an_hour_or_more() -> None:
     assert visit.travel_minutes == visit.travel_minutes_by_mode[TravelMode.TRANSIT]
 
 
+def test_planner_uses_shorter_transit_wait_times_during_peak_hours() -> None:
+    planner = ItineraryPlanner(list_spots())
+    destination = list_spots()[0]
+
+    peak_minutes = planner._travel_minutes_by_mode(
+        None, destination, datetime(2026, 8, 6, 8, 0)
+    )[TravelMode.TRANSIT]
+    daytime_minutes = planner._travel_minutes_by_mode(
+        None, destination, datetime(2026, 8, 6, 13, 0)
+    )[TravelMode.TRANSIT]
+
+    assert peak_minutes + 10 == daytime_minutes
+
+
+def test_planner_includes_a_return_to_abashiri_station_by_the_end_time() -> None:
+    request = TripRequest(
+        message="16時半までに網走駅へ戻りたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 16, 30),
+        travel_modes={TravelMode.TRANSIT},
+    )
+
+    itinerary = ItineraryPlanner(list_spots()).plan(request)
+
+    return_item = itinerary.items[-1]
+    assert return_item.kind == "return"
+    assert return_item.spot.name == "網走駅へ戻る"
+    assert return_item.end_at <= request.end_at
+
+
+def test_planner_excludes_a_spot_that_cannot_return_before_the_end_time() -> None:
+    distant_spot = list_spots()[0].model_copy(
+        update={
+            "id": "late-return-spot",
+            "latitude": 44.0555,
+            "longitude": 144.1907,
+            "visit_minutes": 60,
+        }
+    )
+    request = TripRequest(
+        message="網走駅へ戻りたい",
+        start_at=datetime(2026, 8, 6, 14, 0),
+        end_at=datetime(2026, 8, 6, 16, 0),
+        travel_modes={TravelMode.TRANSIT},
+    )
+
+    itinerary = ItineraryPlanner([distant_spot]).plan(request)
+
+    assert all(item.spot.id != distant_spot.id for item in itinerary.items)
+    assert any(
+        candidate.spot_id == distant_spot.id and "帰着時刻" in candidate.reason
+        for candidate in itinerary.excluded
+    )
+
+
 def test_planner_excludes_a_distant_spot_when_only_walking_is_available() -> None:
     distant_spot = list_spots()[0].model_copy(
         update={

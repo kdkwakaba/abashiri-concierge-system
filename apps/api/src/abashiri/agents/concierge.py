@@ -13,7 +13,9 @@ class ExtractedConditions(BaseModel):
     interests: set[str] = Field(default_factory=set)
     avoided_meal_tags: set[str] = Field(default_factory=set)
     start_hour: int | None = Field(default=None, ge=0, le=23)
+    start_minute: int | None = Field(default=None, ge=0, le=59)
     end_hour: int | None = Field(default=None, ge=0, le=23)
+    end_minute: int | None = Field(default=None, ge=0, le=59)
     travel_month: int | None = Field(default=None, ge=1, le=12)
     travel_days: int | None = Field(default=None, ge=1)
     budget_yen: int | None = Field(default=None, ge=0)
@@ -32,7 +34,9 @@ class _FoundryExtractedConditions(BaseModel):
     interests: list[str] = Field(default_factory=list)
     avoided_meal_tags: list[str] = Field(default_factory=list)
     start_hour: int | None = Field(default=None, ge=0, le=23)
+    start_minute: int | None = Field(default=None, ge=0, le=59)
     end_hour: int | None = Field(default=None, ge=0, le=23)
+    end_minute: int | None = Field(default=None, ge=0, le=59)
     travel_month: int | None = Field(default=None, ge=1, le=12)
     travel_days: int | None = Field(default=None, ge=1)
     budget_yen: int | None = Field(default=None, ge=0)
@@ -81,8 +85,8 @@ class Concierge:
         elif "住んで" in message or "地元" in message:
             profile = TravelerProfile.LOCAL
 
-        hour_match = re.search(r"(\d{1,2})時(?:まで|頃|ごろ)", message)
-        start_hour_match = re.search(r"(\d{1,2})時(?:から|より)", message)
+        end_time_match = re.search(r"(\d{1,2})時(?:(\d{1,2})分|半)?(?:まで|頃|ごろ)", message)
+        start_time_match = re.search(r"(\d{1,2})時(?:(\d{1,2})分|半)?(?:から|より)", message)
         month_match = re.search(r"(?<!\d)(1[0-2]|[1-9])月", message)
         stay_match = re.search(r"(\d+)泊(\d+)日|(?<!泊)(\d+)日間", message)
         budget_match = re.search(r"(\d{1,2}(?:,\d{3})*|\d+)円", message)
@@ -106,8 +110,16 @@ class Concierge:
             profile=profile,
             interests=interests,
             avoided_meal_tags={"seafood"} if "生もの" in message or "海鮮" in message else set(),
-            start_hour=int(start_hour_match.group(1)) if start_hour_match else None,
-            end_hour=int(hour_match.group(1)) if hour_match else None,
+            start_hour=int(start_time_match.group(1)) if start_time_match else None,
+            start_minute=(
+                int(start_time_match.group(2)) if start_time_match and start_time_match.group(2)
+                else 30 if start_time_match and "半" in start_time_match.group(0) else None
+            ),
+            end_hour=int(end_time_match.group(1)) if end_time_match else None,
+            end_minute=(
+                int(end_time_match.group(2)) if end_time_match and end_time_match.group(2)
+                else 30 if end_time_match and "半" in end_time_match.group(0) else None
+            ),
             travel_month=(
                 int(month_match.group(1))
                 if month_match

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
@@ -60,6 +60,7 @@ const itinerary = {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -69,7 +70,7 @@ describe("App", () => {
 
     expect(screen.getByRole("heading", { name: "海のそばで、あなたの時間をほどく。" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "旅の相談をはじめる" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "AIに旅を相談する" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "旅を相談する" })).toBeEnabled();
     expect(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。")).toHaveValue("");
     expect(screen.queryByRole("heading", { name: "旅のしおり" })).not.toBeInTheDocument();
   });
@@ -90,10 +91,32 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), {
       target: { value: "流氷を見たいです" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "AIに旅を相談する" }));
+    fireEvent.click(screen.getByRole("button", { name: "旅を相談する" }));
 
     expect(await screen.findByRole("heading", { name: "コンシェルジュが旅を検討中です" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveClass("loading-overlay");
+    expect(screen.getByText(/^網走メモ:/)).toBeInTheDocument();
+    resolveResponse!(new Response(`event: itinerary\ndata: ${JSON.stringify(itinerary)}\n\n`, { status: 200 }));
+  });
+
+  it("rotates Abashiri trivia every 15 seconds while waiting", async () => {
+    let resolveResponse: (response: Response) => void;
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random")
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0.1);
+    vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise((resolve) => { resolveResponse = resolve; }));
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), {
+      target: { value: "流氷を見たいです" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "旅を相談する" }));
+
+    expect(screen.getByText(/網走はオホーツク海に面し/)).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(screen.getByText(/モヨロ貝塚は/)).toBeInTheDocument();
     resolveResponse!(new Response(`event: itinerary\ndata: ${JSON.stringify(itinerary)}\n\n`, { status: 200 }));
   });
 
@@ -107,7 +130,7 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), {
       target: { value: "流氷を見たいです" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "AIに旅を相談する" }));
+    fireEvent.click(screen.getByRole("button", { name: "旅を相談する" }));
 
     await waitFor(() => expect(screen.getByRole("heading", { name: "オホーツク流氷館" })).toBeInTheDocument());
     expect(fetchMock).toHaveBeenCalledWith(
@@ -131,7 +154,7 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), {
       target: { value: "流氷を見たいです" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "AIに旅を相談する" }));
+    fireEvent.click(screen.getByRole("button", { name: "旅を相談する" }));
 
     await screen.findByRole("heading", { name: "入れ替え候補" });
     const printArea = container.querySelector(".itinerary-print-area");
@@ -156,7 +179,7 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), {
       target: { value: "流氷を見たいです" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "AIに旅を相談する" }));
+    fireEvent.click(screen.getByRole("button", { name: "旅を相談する" }));
     await screen.findByRole("heading", { name: "天都山展望台" });
 
     fireEvent.click(screen.getByRole("button", { name: "この候補に入れ替える" }));

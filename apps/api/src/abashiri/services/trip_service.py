@@ -67,16 +67,16 @@ class TripService:
                 conditions.start_hour
                 if conditions.start_hour is not None
                 else _DEFAULT_START_HOUR
-            )
+            ),
+            minute=conditions.start_minute or 0,
         )
         end_at = conversation.end_at or datetime.combine(
             start_at.date(),
             datetime.min.time(),
             tzinfo=start_at.tzinfo,
         ).replace(
-            hour=(
-                conditions.end_hour if conditions.end_hour is not None else _DEFAULT_END_HOUR
-            )
+            hour=conditions.end_hour if conditions.end_hour is not None else _DEFAULT_END_HOUR,
+            minute=conditions.end_minute or 0,
         )
         if conversation.end_at is None and conditions.travel_days:
             end_at += timedelta(days=conditions.travel_days - 1)
@@ -98,6 +98,7 @@ class TripService:
             start_at=start_at,
             end_at=end_at,
             departure_location=conditions.departure_location or "網走駅",
+            return_location="網走駅",
             party=party,
             budget_yen=(
                 conversation.budget_yen
@@ -123,6 +124,7 @@ class TripService:
             missing.append("予算の上限は設定していません")
         if conditions.departure_location is None:
             missing.append("出発地は網走駅として仮定しています")
+        missing.append(f"帰着地は{request.return_location}として、終了時刻までに戻る行程にしています")
         response = ConversationResponse(
             request=request,
             itinerary=self._planner.plan(request),
