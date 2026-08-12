@@ -145,6 +145,25 @@ describe("App", () => {
     expect(screen.getByText("旅程の観光先と入れ替えても、営業時間・予算・移動時間の条件を満たします。")).toBeInTheDocument();
   });
 
+  it("explains when the API cannot create an itinerary", async () => {
+    const emptyPlan = {
+      ...itinerary,
+      itinerary: { ...itinerary.itinerary, items: [] },
+    };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(
+      `event: itinerary\ndata: ${JSON.stringify(emptyPlan)}\n\n`,
+      { status: 200 },
+    ));
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), {
+      target: { value: "流氷を見たいです" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "旅を相談する" }));
+
+    expect(await screen.findByText(/条件に合う行程を作成できませんでした/)).toBeInTheDocument();
+  });
+
   it("renders an itinerary before the SSE connection closes", async () => {
     let streamController: ReadableStreamDefaultController<Uint8Array>;
     const stream = new ReadableStream<Uint8Array>({

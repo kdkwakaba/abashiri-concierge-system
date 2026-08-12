@@ -65,7 +65,11 @@ class Concierge:
     @staticmethod
     def _extract_with_rules(message: str) -> ExtractedConditions:
         modes = {TravelMode.WALK}
-        if "車なし" in message or "車はない" in message:
+        if (
+            "車なし" in message
+            or "車はない" in message
+            or re.search(r"車(?:は|を)?使(?:わない|いません)", message)
+        ):
             modes.add(TravelMode.TRANSIT)
         elif "車" in message:
             modes = {TravelMode.CAR}
@@ -155,4 +159,9 @@ class Concierge:
             message=message,
             response_format=_FoundryExtractedConditions,
         )
-        return ExtractedConditions.model_validate(conditions.model_dump())
+        extracted = ExtractedConditions.model_validate(conditions.model_dump())
+        if extracted.travel_modes:
+            return extracted
+        return extracted.model_copy(
+            update={"travel_modes": Concierge._extract_with_rules(message).travel_modes}
+        )

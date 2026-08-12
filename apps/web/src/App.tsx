@@ -353,9 +353,9 @@ export function App() {
         <div ref={itineraryRef} className="itinerary-print-area">
           <div className="plan-overview"><div><p className="eyebrow">ROUTE WINDOW</p><strong>{itineraryStart && formatDateLabel(itineraryStart)}</strong><p>{itineraryStart && formatTime(itineraryStart)} - {itineraryEnd && formatTime(itineraryEnd)} / {plan.itinerary.items.length} stops</p></div><div><p className="eyebrow">ESTIMATED COST</p><strong>{plan.itinerary.total_cost_yen.toLocaleString()} <small>JPY</small></strong><p>{plan.itinerary.summary}</p></div></div>
           {plan.diff && <aside className="replan-summary"><p className="eyebrow">REVIEW COMPLETE</p><h3>新しい条件で、旅程を見直しました。</h3>{plan.diff.agent_recommendations.map((recommendation) => <p key={recommendation.agent}>{recommendation.message}</p>)}<p className="change-count">追加 {plan.diff.added_spot_ids.length} 件 / 入れ替え {plan.diff.removed_spot_ids.length} 件</p></aside>}
-          <div className="itinerary-days" key={resultVersion}>
+          {plan.itinerary.items.length === 0 ? <p className="empty-state" role="status">条件に合う行程を作成できませんでした。移動手段、使える時間、または希望を変えてもう一度相談してください。</p> : <div className="itinerary-days" key={resultVersion}>
             {groupedItems.map(([date, items]) => <section className="itinerary-day" key={date}><h3>{formatDateLabel(items[0].start_at)}</h3><div className="timeline">{items.map((item) => <ItineraryItemCard item={item} key={`${item.spot.id}-${item.start_at}`} />)}</div></section>)}
-          </div>
+          </div>}
           {(plan.missing_information.length > 0 || plan.itinerary.assumptions.length > 0) && <aside className="assumptions"><h3>提案時の前提</h3>{[...plan.missing_information, ...plan.itinerary.assumptions].map((item) => <p key={item}>{item}</p>)}</aside>}
         </div>
         {plan.itinerary.alternatives.length > 0 && <section className="alternatives" aria-labelledby="alternative-title"><p className="eyebrow">ALTERNATIVES</p><h3 id="alternative-title">入れ替え候補</h3><p>候補を選ぶと、次の見直しで旅程へ反映します。</p><div className="timeline">{plan.itinerary.alternatives.map((item) => <ItineraryItemCard item={item} key={item.spot.id} onSelectReplacement={() => selectReplacement(item)} selected={replacementSpotId === item.spot.id} />)}</div></section>}

@@ -54,6 +54,21 @@ def test_foundry_response_schema_does_not_use_unique_items() -> None:
     )
 
 
+def test_foundry_empty_travel_modes_fall_back_to_the_prompt_transport_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_run_structured(**_: object) -> _FoundryExtractedConditions:
+        return _FoundryExtractedConditions(travel_modes=[])
+
+    monkeypatch.setenv("AZURE_FOUNDRY_ENDPOINT", "https://example.services.ai.azure.com/openai/v1/responses")
+    monkeypatch.setenv("AZURE_FOUNDRY_MODEL_DEPLOYMENT", "abashiri-chat")
+    monkeypatch.setattr(AgentFrameworkRunner, "run_structured", fake_run_structured)
+
+    conditions = Concierge().extract("車は使いません。景色を見たいです")
+
+    assert conditions.travel_modes == {TravelMode.WALK, TravelMode.TRANSIT}
+
+
 def test_rule_extraction_reads_departure_and_party() -> None:
     conditions = Concierge._extract_with_rules(
         "北見駅から20代前半の学生4人と小学生の子ども2人で景色を見たいです"
