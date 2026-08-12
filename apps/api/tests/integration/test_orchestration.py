@@ -37,3 +37,24 @@ def test_food_replan_keeps_unrelated_conditions_and_excludes_seafood() -> None:
     assert result.request.travel_modes == {TravelMode.TRANSIT}
     assert "seafood" in result.request.avoided_meal_tags
     assert all(item.spot.id != "ryuhyo-kaido" for item in result.itinerary.items)
+
+
+def test_replan_applies_freeform_budget_and_return_time_conditions() -> None:
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.TRANSIT},
+        interests={"view"},
+    )
+
+    result = TripService().replan(
+        ReplanRequest(
+            request=request,
+            update_message="予算は8,000円にして、16時半までに戻りたいです",
+        )
+    )
+
+    assert result.request.budget_yen == 8000
+    assert result.request.end_at == datetime(2026, 8, 6, 16, 30)
+    assert result.request.travel_modes == {TravelMode.TRANSIT}

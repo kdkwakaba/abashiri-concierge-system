@@ -33,6 +33,12 @@ type Plan = {
 };
 
 const example = "網走駅から出発します。16時半までに戻りたいです。車は使わず、海が見える場所と地元らしい食事を楽しみたいです。";
+const promptTemplates = [
+  { label: "公共交通で半日", value: "網走駅から出発します。10時から16時半まで、車は使わずに景色と昼食を楽しみたいです。" },
+  { label: "家族で一日", value: "大人2人と小学生2人です。車で移動して、子どもも楽しめる体験と昼食を入れたいです。" },
+  { label: "食事の希望", value: "予算は8,000円です。海鮮以外の食事で、落ち着いた景色を楽しみたいです。" },
+  { label: "冬の流氷", value: "2月に2泊3日で訪れます。流氷を優先し、運航できない場合の代わりの過ごし方も知りたいです。" },
+];
 const apiBaseUrl = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 const apiUrl = `${apiBaseUrl}/api/conversations/stream`;
 const ABASHIRI_TRIVIA = [
@@ -338,7 +344,9 @@ export function App() {
           <div className={`prompt-sheet ${message ? "has-message" : ""}`}>
             <div className="prompt-sheet-header"><label htmlFor="trip-message">出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。</label><span>{message.length} / 500</span></div>
             <textarea id="trip-message" value={message} onChange={(event) => setMessage(event.target.value.slice(0, 500))} rows={5} placeholder={example} required />
-            <span className="typing-caret" aria-hidden="true" />
+          </div>
+          <div className="prompt-templates" aria-label="入力例">
+            {promptTemplates.map((template) => <button type="button" key={template.label} onClick={() => setMessage(template.value)}>{template.label}</button>)}
           </div>
           <div className="form-footer">
             <p>営業時間、予算、移動時間を確かめながら、無理のない順番を提案します。</p>

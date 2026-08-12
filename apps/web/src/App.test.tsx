@@ -75,6 +75,16 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { name: "旅のしおり" })).not.toBeInTheDocument();
   });
 
+  it("fills the request with a selected input example", () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "公共交通で半日" }));
+
+    expect(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。")).toHaveValue(
+      "網走駅から出発します。10時から16時半まで、車は使わずに景色と昼食を楽しみたいです。",
+    );
+  });
+
   it("moves focus to the request after starting from the hero", () => {
     render(<App />);
 
