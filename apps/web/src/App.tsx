@@ -92,6 +92,30 @@ function randomTrivia() {
   return ABASHIRI_TRIVIA[Math.floor(Math.random() * ABASHIRI_TRIVIA.length)];
 }
 
+async function readConversationStream(
+  response: Response,
+  onEvent: (event: string, data: string) => void,
+) {
+  if (!response.body) throw new Error("旅程の応答を受信できませんでした。");
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    const blocks = buffer.split("\n\n");
+    buffer = blocks.pop() ?? "";
+    for (const block of blocks) {
+      const [event, data] = block.split("\n");
+      if (event?.startsWith("event: ") && data?.startsWith("data: ")) {
+        onEvent(event, data.replace("data: ", ""));
+      }
+    }
+    if (done) break;
+  }
+}
+
 function formatTime(value: string) {
   return new Intl.DateTimeFormat("ja-JP", { hour: "2-digit", minute: "2-digit" }).format(new Date(value));
 }
@@ -208,12 +232,11 @@ export function App() {
         const detail = await response.json().catch(() => null) as { detail?: string } | null;
         throw new Error(detail?.detail ?? "旅程の作成に失敗しました。");
       }
-      for (const eventBlock of (await response.text()).trim().split("\n\n")) {
-        const [event, data] = eventBlock.split("\n");
+      await readConversationStream(response, (event, data) => {
         if (submissionId !== submissionIdRef.current) return;
-        if (event === "event: progress") setProgress((items) => [...items, data.replace("data: ", "")]);
-        if (event === "event: itinerary") showPlan(JSON.parse(data.replace("data: ", "")) as Plan);
-      }
+        if (event === "event: progress") setProgress((items) => [...items, data]);
+        if (event === "event: itinerary") showPlan(JSON.parse(data) as Plan);
+      });
     } catch (caught) {
       if (submissionId === submissionIdRef.current) setError(caught instanceof Error ? caught.message : "通信に失敗しました。");
     } finally {

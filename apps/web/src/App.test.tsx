@@ -145,6 +145,32 @@ describe("App", () => {
     expect(screen.getByText("旅程の観光先と入れ替えても、営業時間・予算・移動時間の条件を満たします。")).toBeInTheDocument();
   });
 
+  it("renders an itinerary before the SSE connection closes", async () => {
+    let streamController: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        streamController = controller;
+      },
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(stream, { status: 200 }));
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), {
+      target: { value: "流氷を見たいです" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "旅を相談する" }));
+
+    await act(async () => {
+      streamController!.enqueue(
+        new TextEncoder().encode(`event: itinerary\ndata: ${JSON.stringify(itinerary)}\n\n`),
+      );
+    });
+
+    expect(await screen.findByRole("heading", { name: "旅のしおり" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    streamController!.close();
+  });
+
   it("keeps alternatives and replanning controls out of the PDF capture area", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(
       `event: itinerary\ndata: ${JSON.stringify(itinerary)}\n\n`, { status: 200 },
