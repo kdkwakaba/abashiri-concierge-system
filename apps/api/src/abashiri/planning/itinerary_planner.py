@@ -100,7 +100,11 @@ class ItineraryPlanner:
                 if meal_item is not None and self._fits_budget(
                     total_cost, meal_item.spot, request
                 ) and self._can_return_by(
-                    meal_item.spot if self._coordinates(meal_item.spot) is not None else current_spot,
+                    (
+                        meal_item.spot
+                        if self._coordinates(meal_item.spot) is not None
+                        else current_spot
+                    ),
                     meal_item.end_at,
                     request,
                 ):
@@ -163,7 +167,9 @@ class ItineraryPlanner:
             elif finish.date() == request.end_at.date() and (
                 return_item is None or return_item.end_at > request.end_at
             ):
-                excluded.append(self._excluded(spot, f"{request.return_location}への帰着時刻に間に合いません"))
+                excluded.append(
+                    self._excluded(spot, f"{request.return_location}への帰着時刻に間に合いません")
+                )
             elif (
                 request.budget_yen is not None
                 and not self._fits_budget(total_cost, spot, request)
@@ -201,7 +207,11 @@ class ItineraryPlanner:
                 meal_item is not None
                 and self._fits_budget(total_cost, meal_item.spot, request)
                 and self._can_return_by(
-                    meal_item.spot if self._coordinates(meal_item.spot) is not None else current_spot,
+                    (
+                        meal_item.spot
+                        if self._coordinates(meal_item.spot) is not None
+                        else current_spot
+                    ),
                     meal_item.end_at,
                     request,
                 )
