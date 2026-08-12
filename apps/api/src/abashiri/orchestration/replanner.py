@@ -1,4 +1,5 @@
 import re
+import secrets
 from datetime import timedelta
 
 from abashiri.agents.concierge import Concierge, ExtractedConditions
@@ -42,9 +43,10 @@ class Replanner:
                 "avoided_meal_tags": avoid_tags,
                 "interests": interests,
                 "preferred_spot_id": preferred_spot_id,
+                "recommendation_seed": secrets.randbits(63),
             }
         )
-        old_plan = self._planner.plan(replan_request.request)
+        old_plan = replan_request.previous_itinerary or self._planner.plan(replan_request.request)
         new_plan = self._planner.plan(request, preferred_spot_id)
         issues = self._validator.validate(new_plan, request)
         if issues:

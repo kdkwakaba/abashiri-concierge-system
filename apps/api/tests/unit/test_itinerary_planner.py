@@ -85,18 +85,73 @@ def test_planner_returns_detailed_replacement_candidates() -> None:
         start_at=datetime(2026, 8, 6, 9, 0),
         end_at=datetime(2026, 8, 6, 18, 0),
         interests=set(),
+        recommendation_seed=1,
     )
 
     itinerary = ItineraryPlanner(spots).plan(request)
 
     assert len(itinerary.alternatives) == 1
     alternative = itinerary.alternatives[0]
-    assert alternative.spot.id == "alternative-3"
+    assert alternative.spot.id in {
+        "alternative-0",
+        "alternative-1",
+        "alternative-2",
+        "alternative-3",
+    }
     assert alternative.start_at < alternative.end_at
     assert {TravelMode.WALK, TravelMode.CAR, TravelMode.TRANSIT} <= (
         alternative.travel_minutes_by_mode.keys()
     )
     assert "入れ替えても" in alternative.selection_reason
+
+
+def test_planner_varies_equally_scored_candidates_by_recommendation_seed() -> None:
+    spot = list_spots()[0]
+    spots = [spot.model_copy(update={"id": f"candidate-{index}"}) for index in range(4)]
+    selected_alternatives = set()
+
+    for seed in range(8):
+        request = TripRequest(
+            message="1日で観光したい",
+            start_at=datetime(2026, 8, 6, 9, 0),
+            end_at=datetime(2026, 8, 6, 18, 0),
+            interests=set(),
+            recommendation_seed=seed,
+        )
+        itinerary = ItineraryPlanner(spots).plan(request)
+        selected_alternatives.add(itinerary.alternatives[0].spot.id)
+
+    assert len(selected_alternatives) > 1
+
+
+def test_planner_varies_equally_suitable_meal_candidates_by_recommendation_seed() -> None:
+    spot = list_spots()[0]
+    restaurants = [
+        spot.model_copy(
+            update={
+                "id": f"restaurant-{index}",
+                "categories": {"food"},
+                "visit_minutes": 60,
+                "price_yen": 1200,
+            }
+        )
+        for index in range(2)
+    ]
+    selected_meals = set()
+
+    for seed in range(8):
+        request = TripRequest(
+            message="昼食を食べたい",
+            start_at=datetime(2026, 8, 6, 10, 0),
+            end_at=datetime(2026, 8, 6, 18, 0),
+            travel_modes={TravelMode.CAR},
+            interests={"food"},
+            recommendation_seed=seed,
+        )
+        itinerary = ItineraryPlanner(restaurants).plan(request)
+        selected_meals.add(next(item.spot.id for item in itinerary.items if item.kind == "meal"))
+
+    assert selected_meals == {"restaurant-0", "restaurant-1"}
 
 
 def test_planner_includes_the_selected_replacement_candidate() -> None:

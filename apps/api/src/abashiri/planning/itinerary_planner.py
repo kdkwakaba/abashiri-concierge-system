@@ -1,5 +1,6 @@
 from datetime import datetime, time, timedelta
 from math import asin, ceil, cos, radians, sin, sqrt
+from random import Random
 
 from abashiri.domain.models import (
     ExcludedCandidate,
@@ -22,6 +23,7 @@ class ItineraryPlanner:
         self._spots = spots
 
     def plan(self, request: TripRequest, preferred_spot_id: str | None = None) -> Itinerary:
+        randomizer = Random(request.recommendation_seed)
         excluded: list[ExcludedCandidate] = []
         candidates: list[Spot] = []
         for spot in self._spots:
@@ -35,6 +37,8 @@ class ItineraryPlanner:
 
         meal_candidates = [spot for spot in candidates if "food" in spot.categories]
         candidates = [spot for spot in candidates if "food" not in spot.categories]
+        randomizer.shuffle(candidates)
+        randomizer.shuffle(meal_candidates)
         candidates.sort(
             key=lambda spot: (
                 spot.id == (preferred_spot_id or request.preferred_spot_id),
@@ -95,6 +99,7 @@ class ItineraryPlanner:
                     meal_target,
                     excluded,
                     current_spot,
+                    randomizer,
                 )
                 meal_item = meal_item or self._estimated_meal(request, current_time, meal_target)
                 if meal_item is not None and self._fits_budget(
@@ -201,6 +206,7 @@ class ItineraryPlanner:
                 meal_target,
                 excluded,
                 current_spot,
+                randomizer,
             )
             meal_item = meal_item or self._estimated_meal(request, current_time, meal_target)
             if (
@@ -304,8 +310,11 @@ class ItineraryPlanner:
         target: datetime,
         excluded: list[ExcludedCandidate],
         current_spot: Spot | None,
+        randomizer: Random,
     ) -> ItineraryItem | None:
-        for spot in candidates:
+        shuffled_candidates = candidates.copy()
+        randomizer.shuffle(shuffled_candidates)
+        for spot in shuffled_candidates:
             if spot.meal_tags & request.avoided_meal_tags:
                 continue
             travel = self._travel(current_spot, spot, request.travel_modes, current_time)

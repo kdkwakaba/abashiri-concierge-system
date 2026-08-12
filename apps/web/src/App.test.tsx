@@ -149,7 +149,7 @@ describe("App", () => {
     );
     expect(screen.getByText("条件に合う旅程を作成しました。")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "旅のしおり" })).toBeInTheDocument();
-    expect(screen.getAllByText("移動目安: 徒歩 約20分 / 車 約12分")).toHaveLength(2);
+    expect(screen.getAllByText("移動目安: 車 約12分 / 徒歩 約20分")).toHaveLength(2);
     expect(screen.getByRole("heading", { name: "入れ替え候補" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "天都山展望台" })).toBeInTheDocument();
     expect(screen.getByText("旅程の観光先と入れ替えても、営業時間・予算・移動時間の条件を満たします。")).toBeInTheDocument();
@@ -242,7 +242,7 @@ describe("App", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith(
       expect.stringContaining("/api/conversations/replan"),
-      expect.objectContaining({ body: expect.stringContaining('"replacement_spot_id":"tentozan-observatory"') }),
+      expect.objectContaining({ body: expect.stringContaining('"previous_itinerary"') }),
     ));
     expect(screen.getAllByRole("heading", { name: "天都山展望台" })).not.toHaveLength(0);
   });

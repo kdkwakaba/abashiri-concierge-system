@@ -1,4 +1,5 @@
 import re
+import secrets
 from datetime import datetime, time
 from enum import StrEnum
 from typing import Literal
@@ -89,6 +90,7 @@ class TripRequest(BaseModel):
     avoided_meal_tags: set[str] = Field(default_factory=set)
     interests: set[str] = Field(default_factory=set)
     preferred_spot_id: str | None = None
+    recommendation_seed: int = Field(default_factory=lambda: secrets.randbits(63))
 
     @field_validator("end_at")
     @classmethod
@@ -152,6 +154,7 @@ class ReplanRequest(BaseModel):
     request: TripRequest
     update_message: str = Field(min_length=1)
     replacement_spot_id: str | None = None
+    previous_itinerary: Itinerary | None = None
 
 
 class ReplanningDiff(BaseModel):

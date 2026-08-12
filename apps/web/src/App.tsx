@@ -145,8 +145,10 @@ function groupItemsByDate(items: Item[]) {
 
 function formatTravelModes(minutesByMode: Item["travel_minutes_by_mode"]) {
   const labels = { walk: "徒歩", car: "車", transit: "公共交通機関", taxi: "タクシー" };
-  return Object.entries(minutesByMode)
-    .map(([mode, minutes]) => `${labels[mode as keyof typeof labels]} 約${minutes}分`)
+  const modeOrder = ["car", "walk", "transit", "taxi"] as const;
+  return modeOrder
+    .filter((mode) => minutesByMode[mode] !== undefined)
+    .map((mode) => `${labels[mode]} 約${minutesByMode[mode]}分`)
     .join(" / ");
 }
 
@@ -264,6 +266,7 @@ export function App() {
           request: plan.request,
           update_message: replanMessage.trim() || "入れ替え候補を反映してください",
           replacement_spot_id: replacementSpotId,
+          previous_itinerary: plan.itinerary,
         }),
       });
       if (!response.ok) throw new Error("再計画の作成に失敗しました。");

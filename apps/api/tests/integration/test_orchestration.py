@@ -58,3 +58,31 @@ def test_replan_applies_freeform_budget_and_return_time_conditions() -> None:
     assert result.request.budget_yen == 8000
     assert result.request.end_at == datetime(2026, 8, 6, 16, 30)
     assert result.request.travel_modes == {TravelMode.TRANSIT}
+
+
+def test_replan_compares_against_the_previously_shown_itinerary() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.TRANSIT},
+        interests={"view"},
+        recommendation_seed=1,
+    )
+    previous_itinerary = service._planner.plan(request)
+    replacement = previous_itinerary.alternatives[0]
+
+    result = service.replan(
+        ReplanRequest(
+            request=request,
+            update_message="この候補に入れ替えてください",
+            replacement_spot_id=replacement.spot.id,
+            previous_itinerary=previous_itinerary,
+        )
+    )
+
+    previous_ids = {item.spot.id for item in previous_itinerary.items}
+    current_ids = {item.spot.id for item in result.itinerary.items}
+    assert result.diff.added_spot_ids == sorted(current_ids - previous_ids)
+    assert result.diff.removed_spot_ids == sorted(previous_ids - current_ids)
