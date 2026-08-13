@@ -218,7 +218,7 @@ def test_planner_does_not_apply_a_budget_cap_when_it_is_not_specified() -> None:
 
 def test_planner_excludes_spots_outside_their_available_season() -> None:
     drift_ice_cruise = list_spots()[0].model_copy(
-        update={"id": "aurora-drift-ice-cruise", "available_months": {1, 2, 3, 4}}
+        update={"id": "aurora-drift-ice-cruise", "available_months": {1, 2}}
     )
     request = TripRequest(
         message="流氷を見たい",
@@ -235,7 +235,7 @@ def test_planner_excludes_spots_outside_their_available_season() -> None:
 
 def test_planner_includes_spots_during_their_available_season() -> None:
     drift_ice_cruise = list_spots()[0].model_copy(
-        update={"id": "aurora-drift-ice-cruise", "available_months": {1, 2, 3, 4}}
+        update={"id": "aurora-drift-ice-cruise", "available_months": {1, 2}}
     )
     request = TripRequest(
         message="流氷を見たい",
@@ -249,6 +249,50 @@ def test_planner_includes_spots_during_their_available_season() -> None:
     assert [item.spot.id for item in itinerary.items if item.kind == "visit"] == [
         drift_ice_cruise.id
     ]
+
+
+def test_planner_excludes_drift_ice_in_march() -> None:
+    drift_ice_cruise = list_spots()[0].model_copy(
+        update={"id": "aurora-drift-ice-cruise", "available_months": {1, 2}}
+    )
+    request = TripRequest(
+        message="流氷を見たい",
+        start_at=datetime(2026, 3, 6, 10, 0),
+        end_at=datetime(2026, 3, 6, 20, 0),
+        interests={"view"},
+    )
+
+    itinerary = ItineraryPlanner([drift_ice_cruise]).plan(request)
+
+    assert not [item for item in itinerary.items if item.kind == "visit"]
+    assert itinerary.excluded[0].reason == "この時期は営業・見頃の対象外です"
+
+
+def test_planner_schedules_dinner_and_returns_by_a_late_end_time() -> None:
+    visit = list_spots()[0].model_copy(
+        update={"id": "evening-view", "open_time": time(9, 0), "close_time": time(20, 0)}
+    )
+    restaurant = visit.model_copy(
+        update={
+            "id": "dinner-restaurant",
+            "categories": {"food"},
+            "open_time": time(17, 0),
+            "close_time": time(21, 0),
+            "visit_minutes": 60,
+        }
+    )
+    request = TripRequest(
+        message="20時まで観光して晩ご飯を食べたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.CAR},
+    )
+
+    itinerary = ItineraryPlanner([visit, restaurant]).plan(request)
+
+    assert any(item.spot.id == restaurant.id and item.kind == "meal" for item in itinerary.items)
+    assert itinerary.items[-1].kind == "return"
+    assert itinerary.items[-1].end_at <= request.end_at
 
 
 def test_planner_totals_all_per_person_fees_and_estimated_meal() -> None:

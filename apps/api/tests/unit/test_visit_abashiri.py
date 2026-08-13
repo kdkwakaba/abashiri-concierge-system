@@ -87,7 +87,30 @@ def test_visit_abashiri_provider_limits_live_drift_ice_activities_to_winter(
     spots = VisitAbashiriProvider().list_spots()
     activity = next(spot for spot in spots if "activity" in spot.categories)
 
-    assert activity.available_months == {1, 2, 3, 4}
+    assert activity.available_months == {1, 2}
+
+
+def test_visit_abashiri_provider_limits_live_drift_ice_scenery_to_winter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_fetch(category: str) -> list[dict[str, str]]:
+        if category != "scenery":
+            return []
+        return [
+            {
+                "spotName": "流氷",
+                "spotHeading": "真っ白なオホーツク海を覆う流氷です。",
+                "spotPermalink": "/scenery/0eeee11166e0f836b811211c666c796fccdb8600.html",
+                "spotGenre": "景観",
+            }
+        ]
+
+    monkeypatch.setattr(VisitAbashiriProvider, "_fetch_catalog", staticmethod(fake_fetch))
+
+    spots = VisitAbashiriProvider().list_spots()
+
+    assert len(spots) == 1
+    assert spots[0].available_months == {1, 2}
 
 
 def test_planner_reserves_a_meal_slot_when_the_trip_includes_lunch() -> None:

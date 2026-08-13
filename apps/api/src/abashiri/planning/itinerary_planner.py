@@ -15,6 +15,8 @@ from abashiri.domain.models import (
 
 class ItineraryPlanner:
     _DEFAULT_MEAL_PRICE_PER_PERSON_YEN = 1500
+    _DAILY_END_HOUR = 20
+    _MAX_VISITS_PER_DAY = 3
     _ABASHIRI_STATION = (44.0206, 144.2546)
     _WALKING_SPEED_KMH = 4.5
     _CAR_SPEED_KMH = 35
@@ -67,10 +69,7 @@ class ItineraryPlanner:
             if current_time.date() > request.end_at.date():
                 self._add_alternative(alternatives, spot, request)
                 continue
-            daily_closing = min(
-                request.end_at,
-                datetime.combine(current_time.date(), time(18, 0), tzinfo=current_time.tzinfo),
-            )
+            daily_closing = self._daily_end_at(current_time, request)
             if current_time >= daily_closing:
                 current_time = datetime.combine(
                     current_time.date() + timedelta(days=1), time(9, 0), tzinfo=current_time.tzinfo
@@ -78,7 +77,7 @@ class ItineraryPlanner:
                 meal_target = self._meal_target(request, current_time)
                 meal_scheduled = False
                 visits_on_day = 0
-            if visits_on_day >= 3:
+            if visits_on_day >= self._MAX_VISITS_PER_DAY:
                 next_day = datetime.combine(
                     current_time.date() + timedelta(days=1), time(9, 0), tzinfo=current_time.tzinfo
                 )
@@ -142,10 +141,7 @@ class ItineraryPlanner:
             if arrival < opening:
                 arrival = opening
                 finish = arrival + timedelta(minutes=spot.visit_minutes)
-            daily_closing = min(
-                request.end_at,
-                datetime.combine(arrival.date(), time(18, 0), tzinfo=arrival.tzinfo),
-            )
+            daily_closing = self._daily_end_at(arrival, request)
             if finish > closing or finish > daily_closing:
                 next_day = datetime.combine(
                     current_time.date() + timedelta(days=1), time(9, 0), tzinfo=current_time.tzinfo
@@ -172,7 +168,7 @@ class ItineraryPlanner:
                     )
                     arrival = max(arrival, opening)
                     finish = arrival + timedelta(minutes=spot.visit_minutes)
-                if finish > closing or finish > request.end_at:
+                if finish > closing or finish > self._daily_end_at(arrival, request):
                     excluded.append(self._excluded(spot, "終了時刻までに見学を完了できません"))
                     continue
             return_item = self._return_item(spot, finish, request)
@@ -237,6 +233,38 @@ class ItineraryPlanner:
                 meal_scheduled = True
                 if self._coordinates(meal_item.spot) is not None:
                     current_spot = meal_item.spot
+
+        dinner_target = self._dinner_target(request, current_time)
+        if dinner_target is not None:
+            dinner_item = self._schedule_meal(
+                meal_candidates,
+                request,
+                current_time,
+                total_cost,
+                dinner_target,
+                excluded,
+                current_spot,
+                randomizer,
+            )
+            dinner_item = dinner_item or self._estimated_meal(request, current_time, dinner_target)
+            if (
+                dinner_item is not None
+                and self._fits_budget(total_cost, dinner_item.spot, request)
+                and self._can_return_by(
+                    (
+                        dinner_item.spot
+                        if self._coordinates(dinner_item.spot) is not None
+                        else current_spot
+                    ),
+                    dinner_item.end_at,
+                    request,
+                )
+            ):
+                items.append(dinner_item)
+                total_cost += self._cost_for_spot(dinner_item.spot, request)
+                current_time = dinner_item.end_at
+                if self._coordinates(dinner_item.spot) is not None:
+                    current_spot = dinner_item.spot
 
         if items:
             return_item = self._return_item(current_spot, current_time, request)
@@ -427,6 +455,22 @@ class ItineraryPlanner:
         if current_time <= dinner and request.end_at >= dinner + timedelta(minutes=60):
             return dinner
         return None
+
+    @staticmethod
+    def _dinner_target(request: TripRequest, current_time: datetime) -> datetime | None:
+        if not any(word in request.message for word in ("夕食", "晩ご飯", "晩御飯", "ディナー")):
+            return None
+        dinner = current_time.replace(hour=17, minute=0, second=0, microsecond=0)
+        if current_time <= dinner and request.end_at >= dinner + timedelta(minutes=60):
+            return dinner
+        return None
+
+    def _daily_end_at(self, current_time: datetime, request: TripRequest) -> datetime:
+        if current_time.date() == request.end_at.date():
+            return request.end_at
+        return datetime.combine(
+            current_time.date(), time(self._DAILY_END_HOUR), tzinfo=current_time.tzinfo
+        )
 
     @staticmethod
     def _excluded(spot: Spot, reason: str) -> ExcludedCandidate:

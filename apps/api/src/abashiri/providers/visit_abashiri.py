@@ -134,8 +134,10 @@ class VisitAbashiriProvider:
     @classmethod
     def _available_months(cls, category: str, text: str) -> set[int]:
         normalized = text.casefold()
-        if category == "play" and any(word in normalized for word in cls._drift_ice_keywords):
-            return {1, 2, 3, 4}
+        if category in {"play", "scenery"} and any(
+            word in normalized for word in cls._drift_ice_keywords
+        ):
+            return {1, 2}
         return set()
 
     @staticmethod
