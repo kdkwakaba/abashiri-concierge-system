@@ -295,6 +295,36 @@ def test_planner_schedules_dinner_and_returns_by_a_late_end_time() -> None:
     assert itinerary.items[-1].end_at <= request.end_at
 
 
+def test_planner_schedules_dinner_when_an_evening_window_is_available() -> None:
+    visit = list_spots()[0].model_copy(
+        update={"id": "afternoon-view", "open_time": time(9, 0), "close_time": time(20, 0)}
+    )
+    restaurant = visit.model_copy(
+        update={
+            "id": "evening-restaurant",
+            "categories": {"food"},
+            "open_time": time(17, 0),
+            "close_time": time(21, 0),
+            "visit_minutes": 60,
+        }
+    )
+    request = TripRequest(
+        message="網走を観光したい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.CAR},
+    )
+
+    itinerary = ItineraryPlanner([visit, restaurant]).plan(request)
+
+    assert any(
+        item.spot.id == restaurant.id
+        and item.kind == "meal"
+        and time(17, 0) <= item.start_at.time() <= time(20, 0)
+        for item in itinerary.items
+    )
+
+
 def test_planner_totals_all_per_person_fees_and_estimated_meal() -> None:
     spots = [
         list_spots()[0].model_copy(update={"id": "paid-1", "price_yen": 100}),
@@ -309,7 +339,7 @@ def test_planner_totals_all_per_person_fees_and_estimated_meal() -> None:
 
     itinerary = ItineraryPlanner(spots).plan(request)
 
-    assert itinerary.total_cost_yen == (100 + 200 + 1500) * 2
+    assert itinerary.total_cost_yen == (100 + 200 + 1500 + 1500) * 2
     assert any(item.spot.id == "estimated-meal" for item in itinerary.items)
     assert "店舗未指定の食事は、1人あたり1,500円で見積もっています。" in itinerary.assumptions
 
@@ -326,7 +356,7 @@ def test_planner_estimates_a_meal_after_three_visits() -> None:
     itinerary = ItineraryPlanner(spots).plan(request)
 
     assert any(item.spot.id == "estimated-meal" for item in itinerary.items)
-    assert itinerary.total_cost_yen == 1500
+    assert itinerary.total_cost_yen == 3000
 
 
 def test_planner_excludes_a_restaurant_that_cannot_finish_before_closing() -> None:

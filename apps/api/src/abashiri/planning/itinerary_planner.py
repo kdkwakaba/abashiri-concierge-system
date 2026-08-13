@@ -458,11 +458,12 @@ class ItineraryPlanner:
 
     @staticmethod
     def _dinner_target(request: TripRequest, current_time: datetime) -> datetime | None:
-        if not any(word in request.message for word in ("夕食", "晩ご飯", "晩御飯", "ディナー")):
-            return None
         dinner = current_time.replace(hour=17, minute=0, second=0, microsecond=0)
-        if current_time <= dinner and request.end_at >= dinner + timedelta(minutes=60):
-            return dinner
+        target = max(current_time, dinner)
+        if target <= dinner + timedelta(hours=3) and request.end_at >= target + timedelta(
+            minutes=60
+        ):
+            return target
         return None
 
     def _daily_end_at(self, current_time: datetime, request: TripRequest) -> datetime:
