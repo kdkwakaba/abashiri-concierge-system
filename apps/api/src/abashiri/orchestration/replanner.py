@@ -1,4 +1,5 @@
 import re
+from calendar import monthrange
 from datetime import timedelta
 
 from abashiri.agents.concierge import Concierge, ExtractedConditions
@@ -20,6 +21,7 @@ class Replanner:
         self._validator = validator or ConstraintValidator()
 
     def replan(self, replan_request: ReplanRequest) -> ReplanResponse:
+        old_plan = replan_request.previous_itinerary or self._planner.plan(replan_request.request)
         recommendations = self._router.select(replan_request.update_message)
         extracted = Concierge().extract(replan_request.update_message)
         request = self._apply_extracted_conditions(
@@ -44,8 +46,8 @@ class Replanner:
                 "preferred_spot_id": preferred_spot_id,
             }
         )
-        old_plan = replan_request.previous_itinerary or self._planner.plan(replan_request.request)
-        new_plan = self._planner.plan(request, preferred_spot_id)
+        preserved_spot_ids = {item.spot.id for item in old_plan.items if item.kind == "visit"}
+        new_plan = self._planner.plan(request, preferred_spot_id, preserved_spot_ids)
         issues = self._validator.validate(new_plan, request)
         if issues:
             raise ValueError("; ".join(issues))
@@ -90,8 +92,16 @@ class Replanner:
         if extracted.travel_days:
             end_at = end_at.replace(hour=20, minute=0) + timedelta(days=extracted.travel_days - 1)
         if extracted.travel_month:
-            start_at = start_at.replace(month=extracted.travel_month)
-            end_at = end_at.replace(month=extracted.travel_month)
+            target_year = start_at.year + (extracted.travel_month < start_at.month)
+            trip_duration = end_at - start_at
+            start_at = start_at.replace(
+                year=target_year,
+                month=extracted.travel_month,
+                day=min(start_at.day, monthrange(target_year, extracted.travel_month)[1]),
+            )
+            end_at = start_at + trip_duration
+        if extracted.walking_load is not None:
+            update["walking_load"] = extracted.walking_load
         if end_at > start_at:
             update["start_at"] = start_at
             update["end_at"] = end_at

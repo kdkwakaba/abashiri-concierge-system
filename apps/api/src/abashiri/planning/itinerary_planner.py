@@ -23,8 +23,16 @@ class ItineraryPlanner:
     def __init__(self, spots: list[Spot]) -> None:
         self._spots = spots
 
-    def plan(self, request: TripRequest, preferred_spot_id: str | None = None) -> Itinerary:
+    def plan(
+        self,
+        request: TripRequest,
+        preferred_spot_id: str | None = None,
+        preserved_spot_ids: set[str] | None = None,
+    ) -> Itinerary:
         randomizer = Random(request.recommendation_seed)
+        preferred_spot_ids = set(preserved_spot_ids or ())
+        if preferred_spot_id or request.preferred_spot_id:
+            preferred_spot_ids.add(preferred_spot_id or request.preferred_spot_id or "")
         excluded: list[ExcludedCandidate] = []
         candidates: list[Spot] = []
         for spot in self._spots:
@@ -42,7 +50,7 @@ class ItineraryPlanner:
         randomizer.shuffle(meal_candidates)
         candidates.sort(
             key=lambda spot: (
-                spot.id == (preferred_spot_id or request.preferred_spot_id),
+                spot.id in preferred_spot_ids,
                 self._score(spot, request),
             ),
             reverse=True,

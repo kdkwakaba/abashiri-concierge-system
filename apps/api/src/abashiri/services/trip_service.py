@@ -63,6 +63,8 @@ class TripService:
                 monthrange(current_date.year, conditions.travel_month or current_date.month)[1],
             ),
         )
+        if default_date < current_date:
+            default_date = default_date.replace(year=default_date.year + 1)
         start_at = conversation.start_at or datetime.combine(
             default_date,
             datetime.min.time(),
@@ -127,7 +129,9 @@ class TripService:
                 else conditions.interests
             ),
             avoided_meal_tags=conditions.avoided_meal_tags,
-            walking_load=conversation.walking_load or WalkingLoad.STANDARD,
+            walking_load=(
+                conversation.walking_load or conditions.walking_load or WalkingLoad.STANDARD
+            ),
             prefer_indoor=(
                 conversation.prefer_indoor
                 if conversation.prefer_indoor is not None

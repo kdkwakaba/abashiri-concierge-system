@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 from abashiri.agents.framework import AgentFrameworkRunner
 from abashiri.agents.instruction_loader import load_instruction
-from abashiri.domain.models import TravelerProfile, TravelMode
+from abashiri.domain.models import TravelerProfile, TravelMode, WalkingLoad
 
 
 class ExtractedConditions(BaseModel):
@@ -18,6 +18,7 @@ class ExtractedConditions(BaseModel):
     end_minute: int | None = Field(default=None, ge=0, le=59)
     travel_month: int | None = Field(default=None, ge=1, le=12)
     travel_days: int | None = Field(default=None, ge=1)
+    walking_load: WalkingLoad | None = None
     budget_yen: int | None = Field(default=None, ge=0)
     departure_location: str | None = None
     adults: int = Field(default=1, ge=0)
@@ -39,6 +40,7 @@ class _FoundryExtractedConditions(BaseModel):
     end_minute: int | None = Field(default=None, ge=0, le=59)
     travel_month: int | None = Field(default=None, ge=1, le=12)
     travel_days: int | None = Field(default=None, ge=1)
+    walking_load: WalkingLoad | None = None
     budget_yen: int | None = Field(default=None, ge=0)
     departure_location: str | None = None
     adults: int = Field(default=1, ge=0)
@@ -138,6 +140,11 @@ class Concierge:
             ),
             travel_days=(
                 int(stay_match.group(2) or stay_match.group(3)) if stay_match else None
+            ),
+            walking_load=(
+                WalkingLoad.SHORT
+                if re.search(r"あまり歩(?:け|き)|歩く距離を短|長距離を歩", message)
+                else None
             ),
             budget_yen=int(budget_match.group(1).replace(",", "")) if budget_match else None,
             departure_location=(

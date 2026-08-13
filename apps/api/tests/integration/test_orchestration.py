@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from abashiri.domain.models import ReplanRequest, TravelMode, TripRequest
+from abashiri.domain.models import ReplanRequest, TravelMode, TripRequest, WalkingLoad
 from abashiri.services.trip_service import TripService
 
 
@@ -109,6 +109,57 @@ def test_replan_keeps_the_existing_seed_for_partial_changes() -> None:
     )
 
     assert result.request.recommendation_seed == request.recommendation_seed
+    assert {
+        item.spot.id for item in result.itinerary.items if item.kind == "visit"
+    } == {item.spot.id for item in previous_itinerary.items if item.kind == "visit"}
+
+
+def test_replan_moves_a_past_month_to_the_next_year_and_excludes_seasonal_spots() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="流氷を見たい",
+        start_at=datetime(2026, 2, 6, 10, 0),
+        end_at=datetime(2026, 2, 6, 18, 0),
+        travel_modes={TravelMode.TRANSIT},
+        interests={"view"},
+    )
+    previous_itinerary = service._planner.plan(request)
+
+    result = service.replan(
+        ReplanRequest(
+            request=request,
+            update_message="8月に変更してください",
+            previous_itinerary=previous_itinerary,
+        )
+    )
+
+    assert result.request.start_at == datetime(2026, 8, 6, 10, 0)
+    assert "aurora-drift-ice-cruise" not in {
+        item.spot.id for item in result.itinerary.items if item.kind == "visit"
+    }
+
+
+def test_replan_applies_a_short_walking_prompt_without_replacing_existing_visits() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.TRANSIT},
+        interests={"view"},
+        recommendation_seed=123,
+    )
+    previous_itinerary = service._planner.plan(request)
+
+    result = service.replan(
+        ReplanRequest(
+            request=request,
+            update_message="あまり歩けません。移動を短くしてください",
+            previous_itinerary=previous_itinerary,
+        )
+    )
+
+    assert result.request.walking_load is WalkingLoad.SHORT
     assert {
         item.spot.id for item in result.itinerary.items if item.kind == "visit"
     } == {item.spot.id for item in previous_itinerary.items if item.kind == "visit"}

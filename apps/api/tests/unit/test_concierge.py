@@ -5,7 +5,7 @@ from abashiri.agents.concierge import (
     _FoundryExtractedConditions,
 )
 from abashiri.agents.framework import AgentFrameworkRunner
-from abashiri.domain.models import TravelerProfile, TravelMode
+from abashiri.domain.models import TravelerProfile, TravelMode, WalkingLoad
 
 
 def test_extract_uses_agent_framework(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -86,6 +86,12 @@ def test_rule_extraction_reads_season_and_stay_duration() -> None:
 
     assert conditions.travel_month == 2
     assert conditions.travel_days == 3
+
+
+def test_rule_extraction_reads_a_short_walking_preference() -> None:
+    conditions = Concierge._extract_with_rules("あまり歩けないので、歩く距離を短くしてください")
+
+    assert conditions.walking_load is WalkingLoad.SHORT
 
 
 def test_extract_raises_when_configured_foundry_call_fails(monkeypatch: pytest.MonkeyPatch) -> None:
