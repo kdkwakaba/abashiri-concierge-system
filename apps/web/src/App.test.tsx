@@ -75,22 +75,12 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { name: "旅のしおり" })).not.toBeInTheDocument();
   });
 
-  it("fills the request with a selected input example", () => {
-    render(<App />);
-
-    fireEvent.click(screen.getByRole("button", { name: "公共交通で半日" }));
-
-    expect(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。")).toHaveValue(
-      "網走駅から出発します。10時から16時半まで、車は使わずに景色と昼食を楽しみたいです。",
-    );
-  });
-
   it("moves focus to the request after starting from the hero", () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: "旅の相談をはじめる" }));
 
-    expect(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。")).toHaveFocus();
+    expect(screen.getByLabelText("大人")).toHaveFocus();
   });
 
   it("shows the concierge review state while waiting for an itinerary", async () => {
@@ -145,7 +135,7 @@ describe("App", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "オホーツク流氷館" })).toBeInTheDocument());
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/api/conversations/stream"),
-      expect.objectContaining({ body: JSON.stringify({ message: "流氷を見たいです" }) }),
+      expect.objectContaining({ body: expect.stringContaining('"message":"流氷を見たいです"') }),
     );
     expect(screen.getByText("条件に合う旅程を作成しました。")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "旅のしおり" })).toBeInTheDocument();
@@ -153,6 +143,31 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: "入れ替え候補" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "天都山展望台" })).toBeInTheDocument();
     expect(screen.getByText("旅程の観光先と入れ替えても、営業時間・予算・移動時間の条件を満たします。")).toBeInTheDocument();
+  });
+
+  it("sends structured intake preferences with an optional memo", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(
+      `event: itinerary\ndata: ${JSON.stringify(itinerary)}\n\n`, { status: 200 },
+    ));
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("大人"), { target: { value: "2" } });
+    fireEvent.click(screen.getByLabelText("車"));
+    fireEvent.click(screen.getByLabelText("景色"));
+    fireEvent.click(screen.getByLabelText("屋内の立ち寄り先を優先する"));
+    fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), { target: { value: "港から出発" } });
+    fireEvent.click(screen.getByRole("button", { name: "旅を相談する" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const request = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(request).toMatchObject({
+      message: "港から出発",
+      adult_count: 2,
+      travel_modes: ["walk", "transit", "car"],
+      interests: ["view"],
+      walking_load: "standard",
+      prefer_indoor: true,
+    });
   });
 
   it("explains when the API cannot create an itinerary", async () => {

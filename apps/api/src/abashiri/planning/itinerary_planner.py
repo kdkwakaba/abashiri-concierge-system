@@ -9,6 +9,7 @@ from abashiri.domain.models import (
     Spot,
     TravelMode,
     TripRequest,
+    WalkingLoad,
 )
 
 
@@ -570,18 +571,33 @@ class ItineraryPlanner:
             score += 2
         if sum(member.count for member in request.party) > 1 and "activity" in spot.categories:
             score += 2
+        if request.prefer_indoor and spot.indoor:
+            score += 4
+        if request.walking_load == WalkingLoad.SHORT:
+            if spot.indoor:
+                score += 2
+            if spot.visit_minutes <= 60:
+                score += 2
         return score
 
     @staticmethod
     def _selection_reason(spot: Spot, request: TripRequest) -> str:
         matched = spot.categories & request.interests
+        preferences = []
+        if request.prefer_indoor and spot.indoor:
+            preferences.append("屋内で過ごしやすい")
+        if request.walking_load == WalkingLoad.SHORT and (
+            spot.indoor or spot.visit_minutes <= 60
+        ):
+            preferences.append("移動と滞在の負担を抑えやすい")
+        preference_text = f"{'・'.join(preferences)}ため、" if preferences else ""
         if matched:
             return (
-                f"希望の「{'・'.join(sorted(matched))}」に合い、"
+                f"希望の「{'・'.join(sorted(matched))}」に合い、{preference_text}"
                 f"{ItineraryPlanner._party_summary(request)}で楽しみやすいため選びました。"
             )
         return (
-            "営業時間、予算、移動時間と"
+            f"{preference_text}営業時間、予算、移動時間と"
             f"{ItineraryPlanner._party_summary(request)}の条件を満たすため選びました。"
         )
 

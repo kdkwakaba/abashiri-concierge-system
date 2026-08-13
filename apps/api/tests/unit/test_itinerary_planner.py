@@ -1,6 +1,6 @@
 from datetime import datetime, time
 
-from abashiri.domain.models import PartyMember, Source, Spot, TravelMode, TripRequest
+from abashiri.domain.models import PartyMember, Source, Spot, TravelMode, TripRequest, WalkingLoad
 from abashiri.planning.itinerary_planner import ItineraryPlanner
 from abashiri.providers.mock_catalog import list_spots
 
@@ -181,6 +181,23 @@ def test_planner_scores_activities_for_multiple_adults() -> None:
     )
 
     assert ItineraryPlanner._score(activity, request) == 2
+
+
+def test_planner_softly_prefers_indoor_short_stay_options() -> None:
+    indoor_spot = list_spots()[0].model_copy(update={"indoor": True, "visit_minutes": 45})
+    outdoor_spot = list_spots()[0].model_copy(update={"indoor": False, "visit_minutes": 90})
+    request = TripRequest(
+        message="短時間で屋内を優先したい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        walking_load=WalkingLoad.SHORT,
+        prefer_indoor=True,
+    )
+
+    assert ItineraryPlanner._score(indoor_spot, request) > ItineraryPlanner._score(
+        outdoor_spot, request
+    )
+    assert ItineraryPlanner._exclusion_reason(outdoor_spot, request) is None
 
 
 def test_planner_does_not_apply_a_budget_cap_when_it_is_not_specified() -> None:

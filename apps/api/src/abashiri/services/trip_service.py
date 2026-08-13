@@ -3,7 +3,7 @@ from calendar import monthrange
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from abashiri.agents.concierge import Concierge
+from abashiri.agents.concierge import Concierge, ExtractedConditions
 from abashiri.domain.models import (
     ConversationRequest,
     ConversationResponse,
@@ -11,6 +11,7 @@ from abashiri.domain.models import (
     ReplanRequest,
     ReplanResponse,
     TripRequest,
+    WalkingLoad,
 )
 from abashiri.orchestration.replanner import Replanner
 from abashiri.planning.itinerary_planner import ItineraryPlanner
@@ -48,7 +49,11 @@ class TripService:
         return CatalogProvider(catalog_path).list_spots()
 
     def create_plan(self, conversation: ConversationRequest) -> ConversationResponse:
-        conditions = self._concierge.extract(conversation.message)
+        conditions = (
+            self._concierge.extract(conversation.message)
+            if conversation.message
+            else ExtractedConditions()
+        )
         default_date = datetime.now(_ABASHIRI_TIMEZONE).date()
         current_date = datetime.now(_ABASHIRI_TIMEZONE).date()
         default_date = current_date.replace(
@@ -80,21 +85,28 @@ class TripService:
         )
         if conversation.end_at is None and conditions.travel_days:
             end_at += timedelta(days=conditions.travel_days - 1)
-        party = [
-            PartyMember(
-                kind="adult",
-                count=conditions.adults or 1,
-                age_range=conditions.adult_age_range,
-            )
-        ]
-        if conditions.children:
-            party.append(
+        if conversation.adult_count is not None or conversation.child_count is not None:
+            party = []
+            if conversation.adult_count:
+                party.append(PartyMember(kind="adult", count=conversation.adult_count))
+            if conversation.child_count:
+                party.append(PartyMember(kind="child", count=conversation.child_count))
+        else:
+            party = [
                 PartyMember(
-                    kind="child", count=conditions.children, age_range=conditions.child_age_range
+                    kind="adult",
+                    count=conditions.adults or 1,
+                    age_range=conditions.adult_age_range,
                 )
-            )
+            ]
+            if conditions.children:
+                party.append(
+                    PartyMember(
+                        kind="child", count=conditions.children, age_range=conditions.child_age_range
+                    )
+                )
         request = TripRequest(
-            message=conversation.message,
+                    message=conversation.message or "固定入力から旅程を作成",
             start_at=start_at,
             end_at=end_at,
             departure_location=conditions.departure_location or "網走駅",
@@ -105,10 +117,20 @@ class TripService:
                 if conversation.budget_yen is not None
                 else conditions.budget_yen
             ),
-            travel_modes=conditions.travel_modes,
+            travel_modes=conversation.travel_modes or conditions.travel_modes,
             profile=conditions.profile,
-            interests=conditions.interests,
+            interests=(
+                {interest.value for interest in conversation.interests}
+                if conversation.interests is not None
+                else conditions.interests
+            ),
             avoided_meal_tags=conditions.avoided_meal_tags,
+            walking_load=conversation.walking_load or WalkingLoad.STANDARD,
+            prefer_indoor=(
+                conversation.prefer_indoor
+                if conversation.prefer_indoor is not None
+                else False
+            ),
         )
         missing = []
         if (

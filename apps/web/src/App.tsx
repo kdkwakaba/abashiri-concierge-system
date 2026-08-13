@@ -33,14 +33,21 @@ type Plan = {
 };
 
 const example = "網走駅から出発します。16時半までに戻りたいです。車は使わず、海が見える場所と地元らしい食事を楽しみたいです。";
-const promptTemplates = [
-  { label: "公共交通で半日", value: "網走駅から出発します。10時から16時半まで、車は使わずに景色と昼食を楽しみたいです。" },
-  { label: "家族で一日", value: "大人2人と小学生2人です。車で移動して、子どもも楽しめる体験と昼食を入れたいです。" },
-  { label: "食事の希望", value: "予算は8,000円です。海鮮以外の食事で、落ち着いた景色を楽しみたいです。" },
-  { label: "冬の流氷", value: "2月に2泊3日で訪れます。流氷を優先し、運航できない場合の代わりの過ごし方も知りたいです。" },
-];
 const apiBaseUrl = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 const apiUrl = `${apiBaseUrl}/api/conversations/stream`;
+const travelModeOptions = [
+  { value: "walk", label: "徒歩" },
+  { value: "transit", label: "公共交通" },
+  { value: "taxi", label: "タクシー" },
+  { value: "car", label: "車" },
+] as const;
+const interestOptions = [
+  { value: "view", label: "景色" },
+  { value: "culture", label: "文化" },
+  { value: "food", label: "グルメ" },
+  { value: "unique experiences", label: "体験" },
+  { value: "shopping", label: "買い物" },
+] as const;
 const ABASHIRI_TRIVIA = [
   "網走はオホーツク海に面し、冬には流氷が海岸近くまで訪れます。",
   "網走湖は四季で表情が変わり、冬にはワカサギ釣りでも親しまれます。",
@@ -183,6 +190,15 @@ function ThinkingPanel({ progress, isReplanning, trivia }: { progress: string[];
 
 export function App() {
   const [message, setMessage] = useState("");
+  const [startAt, setStartAt] = useState("");
+  const [endAt, setEndAt] = useState("");
+  const [adultCount, setAdultCount] = useState(1);
+  const [childCount, setChildCount] = useState(0);
+  const [budgetYen, setBudgetYen] = useState("");
+  const [travelModes, setTravelModes] = useState<string[]>(["walk", "transit"]);
+  const [interests, setInterests] = useState<string[]>([]);
+  const [walkingLoad, setWalkingLoad] = useState("standard");
+  const [preferIndoor, setPreferIndoor] = useState(false);
   const [progress, setProgress] = useState<string[]>([]);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -221,6 +237,14 @@ export function App() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (adultCount + childCount < 1) {
+      setError("同行者は1人以上にしてください。");
+      return;
+    }
+    if (endAt && startAt && endAt <= startAt) {
+      setError("終了日時は開始日時より後にしてください。");
+      return;
+    }
     const submissionId = submissionIdRef.current + 1;
     submissionIdRef.current = submissionId;
     setLoading(true);
@@ -234,7 +258,18 @@ export function App() {
       const response = await fetch(apiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message }),
+        body: JSON.stringify({
+          message,
+          start_at: startAt || undefined,
+          end_at: endAt || undefined,
+          adult_count: adultCount,
+          child_count: childCount,
+          budget_yen: budgetYen ? Number(budgetYen) : undefined,
+          travel_modes: travelModes,
+          interests,
+          walking_load: walkingLoad,
+          prefer_indoor: preferIndoor,
+        }),
       });
       if (!response.ok) {
         const detail = await response.json().catch(() => null) as { detail?: string } | null;
@@ -326,7 +361,7 @@ export function App() {
 
   function startConversation() {
     conversationRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-    document.getElementById("trip-message")?.focus({ preventScroll: true });
+    document.getElementById("adult-count")?.focus({ preventScroll: true });
   }
 
   const groupedItems = plan ? Object.entries(groupItemsByDate(plan.itinerary.items)) : [];
@@ -348,11 +383,19 @@ export function App() {
         <div className="section-heading"><p className="section-number">01</p><div><p className="eyebrow">TRAVEL NOTE</p><h2 id="request-title">今の旅のこと、聞かせてください。</h2></div></div>
         <form onSubmit={submit}>
           <div className={`prompt-sheet ${message ? "has-message" : ""}`}>
-            <div className="prompt-sheet-header"><label htmlFor="trip-message">出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。</label><span>{message.length} / 500</span></div>
-            <textarea id="trip-message" value={message} onChange={(event) => setMessage(event.target.value.slice(0, 500))} rows={5} placeholder={example} required />
-          </div>
-          <div className="prompt-templates" aria-label="入力例">
-            {promptTemplates.map((template) => <button type="button" key={template.label} onClick={() => setMessage(template.value)}>{template.label}</button>)}
+            <div className="prompt-sheet-header"><p>旅の条件</p></div>
+            <div className="intake-grid">
+              <label>開始日時<input type="datetime-local" value={startAt} onChange={(event) => setStartAt(event.target.value)} /></label>
+              <label>終了日時<input type="datetime-local" value={endAt} min={startAt || undefined} onChange={(event) => setEndAt(event.target.value)} /></label>
+              <label>予算（円）<input type="number" min="0" step="500" value={budgetYen} onChange={(event) => setBudgetYen(event.target.value)} placeholder="未設定" /></label>
+              <label>大人<input id="adult-count" type="number" min="0" max="20" value={adultCount} onChange={(event) => setAdultCount(Number(event.target.value))} /></label>
+              <label>子ども<input type="number" min="0" max="20" value={childCount} onChange={(event) => setChildCount(Number(event.target.value))} /></label>
+              <label>歩行負荷<select value={walkingLoad} onChange={(event) => setWalkingLoad(event.target.value)}><option value="short">短め</option><option value="standard">標準</option><option value="any">気にしない</option></select></label>
+            </div>
+            <fieldset><legend>移動手段</legend><div className="choice-row">{travelModeOptions.map((option) => <label key={option.value}><input type="checkbox" checked={travelModes.includes(option.value)} onChange={(event) => setTravelModes((current) => event.target.checked ? [...current, option.value] : current.filter((value) => value !== option.value))} />{option.label}</label>)}</div></fieldset>
+            <fieldset><legend>興味</legend><div className="choice-row">{interestOptions.map((option) => <label key={option.value}><input type="checkbox" checked={interests.includes(option.value)} onChange={(event) => setInterests((current) => event.target.checked ? [...current, option.value] : current.filter((value) => value !== option.value))} />{option.label}</label>)}</div></fieldset>
+            <label className="indoor-choice"><input type="checkbox" checked={preferIndoor} onChange={(event) => setPreferIndoor(event.target.checked)} />屋内の立ち寄り先を優先する</label>
+            <div className="memo-field"><div className="memo-field-header"><label htmlFor="trip-message">その他の希望・避けたいこと</label><span>{message.length} / 500</span></div><textarea id="trip-message" aria-label="出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。" value={message} onChange={(event) => setMessage(event.target.value.slice(0, 500))} rows={4} placeholder={example} /></div>
           </div>
           <div className="form-footer">
             <p>営業時間、予算、移動時間を確かめながら、無理のない順番を提案します。</p>

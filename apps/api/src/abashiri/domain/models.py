@@ -4,7 +4,7 @@ from datetime import datetime, time
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_serializer, field_validator
+from pydantic import BaseModel, Field, field_serializer, field_validator, model_validator
 
 
 class TravelMode(StrEnum):
@@ -18,6 +18,20 @@ class TravelerProfile(StrEnum):
     FIRST_VISIT = "first_visit"
     REVISITOR = "revisitor"
     LOCAL = "local"
+
+
+class TripInterest(StrEnum):
+    VIEW = "view"
+    CULTURE = "culture"
+    FOOD = "food"
+    EXPERIENCE = "unique experiences"
+    SHOPPING = "shopping"
+
+
+class WalkingLoad(StrEnum):
+    SHORT = "short"
+    STANDARD = "standard"
+    ANY = "any"
 
 
 class Source(BaseModel):
@@ -89,6 +103,8 @@ class TripRequest(BaseModel):
     visited_spot_ids: set[str] = Field(default_factory=set)
     avoided_meal_tags: set[str] = Field(default_factory=set)
     interests: set[str] = Field(default_factory=set)
+    walking_load: WalkingLoad = WalkingLoad.STANDARD
+    prefer_indoor: bool = False
     preferred_spot_id: str | None = None
     recommendation_seed: int = Field(default_factory=lambda: secrets.randbits(63))
 
@@ -131,10 +147,41 @@ class Itinerary(BaseModel):
 
 
 class ConversationRequest(BaseModel):
-    message: str = Field(min_length=1, max_length=500)
+    message: str = Field(default="", max_length=500)
     start_at: datetime | None = None
     end_at: datetime | None = None
     budget_yen: int | None = Field(default=None, ge=0)
+    adult_count: int | None = Field(default=None, ge=0)
+    child_count: int | None = Field(default=None, ge=0)
+    travel_modes: set[TravelMode] | None = None
+    interests: set[TripInterest] | None = None
+    walking_load: WalkingLoad | None = None
+    prefer_indoor: bool | None = None
+
+    @field_validator("message")
+    @classmethod
+    def normalize_message(cls, message: str) -> str:
+        return message.strip()
+
+    @field_validator("travel_modes")
+    @classmethod
+    def travel_modes_must_not_be_empty(
+        cls, travel_modes: set[TravelMode] | None
+    ) -> set[TravelMode] | None:
+        if travel_modes is not None and not travel_modes:
+            raise ValueError("travel_modes must contain at least one mode")
+        return travel_modes
+
+    @model_validator(mode="after")
+    def validate_intake(self) -> "ConversationRequest":
+        if self.start_at is not None and self.end_at is not None and self.end_at <= self.start_at:
+            raise ValueError("end_at must be after start_at")
+        if self.adult_count is not None or self.child_count is not None:
+            if (self.adult_count or 0) + (self.child_count or 0) < 1:
+                raise ValueError("at least one traveler is required")
+        if not self.message and self.adult_count is None and self.child_count is None:
+            raise ValueError("message or traveler counts are required")
+        return self
 
 
 class ConversationResponse(BaseModel):

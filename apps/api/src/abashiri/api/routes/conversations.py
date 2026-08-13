@@ -22,7 +22,8 @@ service = TripService()
 @router.post("", response_model=ConversationResponse)
 async def create_conversation(request: ConversationRequest) -> ConversationResponse:
     try:
-        validate_trip_prompt(request.message)
+        if request.message:
+            validate_trip_prompt(request.message)
         return service.create_plan(request)
     except PromptSafetyError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
@@ -45,7 +46,8 @@ async def replan_conversation(request: ReplanRequest) -> ReplanResponse:
 @router.post("/stream")
 async def stream_conversation(request: ConversationRequest) -> StreamingResponse:
     try:
-        validate_trip_prompt(request.message)
+        if request.message:
+            validate_trip_prompt(request.message)
         response = service.create_plan(request)
     except PromptSafetyError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error

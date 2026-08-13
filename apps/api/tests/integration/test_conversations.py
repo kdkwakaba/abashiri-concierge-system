@@ -69,6 +69,27 @@ def test_conversation_stream_reports_progress_and_the_itinerary() -> None:
     assert "event: itinerary" in response.text
 
 
+def test_conversation_accepts_structured_input_without_free_text() -> None:
+    response = client.post(
+        "/api/conversations",
+        json={
+            "adult_count": 2,
+            "child_count": 1,
+            "travel_modes": ["car"],
+            "interests": ["culture", "food"],
+            "walking_load": "short",
+            "prefer_indoor": True,
+        },
+    )
+
+    assert response.status_code == 200
+    request = response.json()["request"]
+    assert request["travel_modes"] == ["car"]
+    assert set(request["interests"]) == {"culture", "food"}
+    assert request["walking_load"] == "short"
+    assert request["prefer_indoor"] is True
+
+
 def test_conversation_replan_returns_the_same_display_contract() -> None:
     initial = client.post("/api/conversations", json={"message": "景色を見たいです"}).json()
 
