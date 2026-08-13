@@ -19,11 +19,6 @@ _TRIP_TERMS = re.compile(
     r"travel|trip|itinerary|tourism|sightseeing|hotel",
     re.IGNORECASE,
 )
-_REPLAN_TERMS = re.compile(
-    r"変更|削除|追加|入れ替|残(?:して|す)|維持|雨|風|屋内|"
-    r"歩|食事|予算|時間|時|帰|車|タクシー|バス|旅行|旅程|観光",
-    re.IGNORECASE,
-)
 _TRAVEL_ONLY_MESSAGE = "このコンシェルジュは網走の旅行相談だけに対応しています。"
 
 
@@ -35,8 +30,6 @@ def validate_trip_prompt(message: str) -> None:
 
 def validate_replan_prompt(message: str) -> None:
     _validate_safe_text(message)
-    if not _REPLAN_TERMS.search(message):
-        raise PromptSafetyError(_TRAVEL_ONLY_MESSAGE)
 
 
 def _validate_safe_text(message: str) -> None:

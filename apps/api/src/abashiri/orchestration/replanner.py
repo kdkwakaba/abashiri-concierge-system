@@ -68,7 +68,7 @@ class Replanner:
     def _apply_extracted_conditions(
         request: TripRequest, update_message: str, extracted: ExtractedConditions
     ) -> TripRequest:
-        update: dict[str, object] = {}
+        update: dict[str, object] = {"message": f"{request.message}\n{update_message}".strip()}
         if extracted.travel_modes and re.search(
             r"車|タクシー|公共交通|バス|徒歩|歩(?:き|く)|電車", update_message
         ):

@@ -150,3 +150,18 @@ def test_replan_rejects_prompt_injection() -> None:
 
     assert response.status_code == 422
     assert response.json() == {"detail": "このコンシェルジュは網走の旅行相談だけに対応しています。"}
+
+
+def test_replan_accepts_a_dinner_request_without_trip_terms() -> None:
+    initial = client.post("/api/conversations", json={"message": "網走を観光したいです"}).json()
+
+    response = client.post(
+        "/api/conversations/replan",
+        json={
+            "request": initial["request"],
+            "update_message": "晩御飯を追加してください",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "晩御飯を追加してください" in response.json()["request"]["message"]

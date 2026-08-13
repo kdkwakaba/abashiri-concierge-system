@@ -60,6 +60,22 @@ def test_replan_applies_freeform_budget_and_return_time_conditions() -> None:
     assert result.request.travel_modes == {TravelMode.TRANSIT}
 
 
+def test_replan_adds_an_explicit_dinner_request_to_the_planning_message() -> None:
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.TRANSIT},
+        interests={"view"},
+    )
+
+    result = TripService().replan(
+        ReplanRequest(request=request, update_message="晩御飯を追加してください")
+    )
+
+    assert any(item.kind == "meal" and item.start_at.hour >= 17 for item in result.itinerary.items)
+
+
 def test_replan_compares_against_the_previously_shown_itinerary() -> None:
     service = TripService()
     request = TripRequest(
