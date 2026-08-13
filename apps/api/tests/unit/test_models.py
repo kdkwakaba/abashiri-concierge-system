@@ -1,8 +1,6 @@
 from datetime import datetime
 
 import pytest
-from abashiri.domain.models import PartyMember, TripRequest
-import pytest
 from abashiri.domain.models import ConversationRequest, PartyMember, TripRequest
 from pydantic import ValidationError
 

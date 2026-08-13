@@ -102,7 +102,9 @@ class TripService:
             if conditions.children:
                 party.append(
                     PartyMember(
-                        kind="child", count=conditions.children, age_range=conditions.child_age_range
+                        kind="child",
+                        count=conditions.children,
+                        age_range=conditions.child_age_range,
                     )
                 )
         request = TripRequest(
