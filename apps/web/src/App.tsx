@@ -14,6 +14,11 @@ type Item = {
   kind: "visit" | "meal" | "return";
   selection_reason: string;
 };
+type Review = {
+  attempts: number;
+  rechecked_agents: string[];
+  issues: { type: string; message: string; spot_id?: string }[];
+};
 type Plan = {
   request: Record<string, unknown>;
   itinerary: {
@@ -23,8 +28,9 @@ type Plan = {
     total_cost_yen: number;
     summary: string;
     assumptions: string[];
-  };
+  } | null;
   missing_information: string[];
+  review?: Review;
   diff?: {
     added_spot_ids: string[];
     removed_spot_ids: string[];
@@ -301,7 +307,7 @@ export function App() {
           request: plan.request,
           update_message: replanMessage.trim() || "入れ替え候補を反映してください",
           replacement_spot_id: replacementSpotId,
-          previous_itinerary: plan.itinerary,
+          previous_itinerary: plan.itinerary ?? undefined,
         }),
       });
       if (!response.ok) {
@@ -331,7 +337,7 @@ export function App() {
   }
 
   async function downloadItineraryPdf() {
-    if (!itineraryRef.current || !plan) return;
+    if (!itineraryRef.current || !plan?.itinerary) return;
     setExporting(true);
     try {
       const canvas = await html2canvas(itineraryRef.current, {
@@ -364,9 +370,9 @@ export function App() {
     document.getElementById("adult-count")?.focus({ preventScroll: true });
   }
 
-  const groupedItems = plan ? Object.entries(groupItemsByDate(plan.itinerary.items)) : [];
-  const itineraryStart = plan?.itinerary.items.at(0)?.start_at;
-  const itineraryEnd = plan?.itinerary.items.at(-1)?.end_at;
+  const groupedItems = plan?.itinerary ? Object.entries(groupItemsByDate(plan.itinerary.items)) : [];
+  const itineraryStart = plan?.itinerary?.items.at(0)?.start_at;
+  const itineraryEnd = plan?.itinerary?.items.at(-1)?.end_at;
 
   return (
     <main className="app-shell">
@@ -407,7 +413,7 @@ export function App() {
       {loading && <div className="loading-overlay" role="status" aria-live="polite"><ThinkingPanel progress={progress} isReplanning={isReplanning} trivia={trivia} /></div>}
       {plan && <section className="results" ref={resultsRef} aria-live="polite" aria-labelledby="itinerary-title">
         <div className="section-heading"><p className="section-number">02</p><div><p className="eyebrow">YOUR ITINERARY</p><h2 id="itinerary-title">旅のしおり</h2></div></div>
-        <div ref={itineraryRef} className="itinerary-print-area">
+        {plan.itinerary ? <><div ref={itineraryRef} className="itinerary-print-area">
           <div className="plan-overview"><div><p className="eyebrow">ROUTE WINDOW</p><strong>{itineraryStart && formatDateLabel(itineraryStart)}</strong><p>{itineraryStart && formatTime(itineraryStart)} - {itineraryEnd && formatTime(itineraryEnd)} / {plan.itinerary.items.length} stops</p></div><div><p className="eyebrow">ESTIMATED COST</p><strong>{plan.itinerary.total_cost_yen.toLocaleString()} <small>JPY</small></strong><p>{plan.itinerary.summary}</p></div></div>
           {plan.diff && <aside className="replan-summary"><p className="eyebrow">REVIEW COMPLETE</p><h3>新しい条件で、旅程を見直しました。</h3>{plan.diff.agent_recommendations.map((recommendation) => <p key={recommendation.agent}>{recommendation.message}</p>)}<p className="change-count">追加 {plan.diff.added_spot_ids.length} 件 / 入れ替え {plan.diff.removed_spot_ids.length} 件</p></aside>}
           {plan.itinerary.items.length === 0 ? <p className="empty-state" role="status">条件に合う行程を作成できませんでした。移動手段、使える時間、または希望を変えてもう一度相談してください。</p> : <div className="itinerary-days" key={resultVersion}>
@@ -423,6 +429,13 @@ export function App() {
             <div className="replan-input"><input aria-label="再計画条件" value={replanMessage} onChange={(event) => setReplanMessage(event.target.value)} placeholder="例: 風が強くなってきたので、景色は屋内から楽しみたいです" /><button type="button" onClick={replan} disabled={loading || (!replanMessage.trim() && !replacementSpotId)}><span>この条件で見直す</span><b aria-hidden="true">-&gt;</b></button></div>
         </section>
         <button className="pdf-download" type="button" onClick={downloadItineraryPdf} disabled={exporting} aria-label={exporting ? "PDFを作成中" : "PDFでダウンロード"}><span>{exporting ? "PDFを作成中" : "PDFでダウンロード"}</span><b aria-hidden="true">-&gt;</b></button>
+        </> : <section className="review-result" role="status" aria-labelledby="review-result-title">
+          <p className="eyebrow">REVIEW RESULT</p><h3 id="review-result-title">この条件では旅程を確定できませんでした。</h3>
+          <p>営業時間、季節、食事、帰着時刻と移動の条件を再確認しました。条件を調整してもう一度見直せます。</p>
+          {plan.review?.issues.map((issue, index) => <p className="review-issue" key={`${issue.type}-${issue.spot_id ?? index}`}>{issue.message}</p>)}
+          {plan.missing_information.map((item) => <p className="review-issue" key={item}>{item}</p>)}
+          {plan.review && <p className="review-attempts">再検討: {plan.review.attempts} 回</p>}
+        </section>}
       </section>
       }
     </main>

@@ -106,3 +106,15 @@ Phase 5 では、カタログを固定データで動かす `DEMO_MODE=cached` �
 ```powershell
 python .\apps\api\scripts\validate_catalog.py
 ```
+
+## Public transport timetables
+
+公共交通の時刻表検索には、北海道オープンデータプラットフォームでCC BY 4.0として配布される網走バスの公式GTFS-JPを使用します。無料の経路検索APIではなく、静的GTFSを定期取得してアプリケーション内で探索します。利用前に、配布元が案内する[利用目的確認フォーム](https://forms.gle/BhaWhWDUqnwm8WHq9)を送信してください。
+
+確認後、次のコマンドでGTFSを取得します。ZIPはリポジトリにコミットせず、[manifest.json](apps/api/data/gtfs/manifest.json)に出典URL、ライセンス、配布先、取得UTC時刻、SHA-256、有効期間を記録します。運用ではこのコマンドをWindows タスク スケジューラやCIから定期実行してください。
+
+```powershell
+python .\apps\api\scripts\sync_gtfs.py
+```
+
+既定では`apps/api/data/gtfs/abashiri_bus.zip`を読みます。別の承認済みフィードは`ABASHIRI_GTFS_PATH`で指定できます。GTFSの`feed_info.txt`または運行日カレンダーの有効範囲外、運休日、終便後、または経路未登録の区間は公共交通として提案しません。車・徒歩などを指定していればそれらだけで再計画し、公共交通のみなら不成立として返します。

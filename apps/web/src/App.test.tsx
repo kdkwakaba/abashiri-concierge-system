@@ -189,6 +189,32 @@ describe("App", () => {
     expect(await screen.findByText(/条件に合う行程を作成できませんでした/)).toBeInTheDocument();
   });
 
+  it("shows review reasons when no feasible itinerary is returned", async () => {
+    const infeasiblePlan = {
+      ...itinerary,
+      itinerary: null,
+      missing_information: ["指定条件をすべて満たす旅程は見つかりませんでした"],
+      review: {
+        attempts: 3,
+        rechecked_agents: ["food"],
+        issues: [{ type: "meal_preference", message: "希望する食事内容に合う店舗を確保できませんでした" }],
+      },
+    };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(
+      `event: itinerary\ndata: ${JSON.stringify(infeasiblePlan)}\n\n`, { status: 200 },
+    ));
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), {
+      target: { value: "網走で肉料理のランチにしたいです" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "旅を相談する" }));
+
+    expect(await screen.findByRole("heading", { name: "この条件では旅程を確定できませんでした。" })).toBeInTheDocument();
+    expect(screen.getByText("希望する食事内容に合う店舗を確保できませんでした")).toBeInTheDocument();
+    expect(screen.getByText("再検討: 3 回")).toBeInTheDocument();
+  });
+
   it("renders an itinerary before the SSE connection closes", async () => {
     let streamController: ReadableStreamDefaultController<Uint8Array>;
     const stream = new ReadableStream<Uint8Array>({

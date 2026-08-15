@@ -5,6 +5,7 @@ from datetime import timedelta
 from abashiri.agents.concierge import Concierge, ExtractedConditions
 from abashiri.domain.models import ReplanningDiff, ReplanRequest, ReplanResponse, TripRequest
 from abashiri.orchestration.router import RecommendationRouter
+from abashiri.orchestration.review_coordinator import ReviewCoordinator
 from abashiri.planning.itinerary_planner import ItineraryPlanner
 from abashiri.planning.validator import ConstraintValidator
 
@@ -15,10 +16,12 @@ class Replanner:
         planner: ItineraryPlanner,
         router: RecommendationRouter | None = None,
         validator: ConstraintValidator | None = None,
+        review_coordinator: ReviewCoordinator | None = None,
     ) -> None:
         self._planner = planner
         self._router = router or RecommendationRouter()
         self._validator = validator or ConstraintValidator()
+        self._review_coordinator = review_coordinator or ReviewCoordinator(planner, self._router)
 
     def replan(self, replan_request: ReplanRequest) -> ReplanResponse:
         old_plan = replan_request.previous_itinerary or self._planner.plan(replan_request.request)
@@ -29,6 +32,8 @@ class Replanner:
         )
         avoid_tags = set(replan_request.request.avoided_meal_tags)
         avoid_tags.update(extracted.avoided_meal_tags)
+        required_tags = set(replan_request.request.required_meal_tags)
+        required_tags.update(extracted.required_meal_tags)
         prefer_indoor = False
         for recommendation in recommendations:
             avoid_tags.update(recommendation.avoided_meal_tags)
@@ -42,17 +47,22 @@ class Replanner:
         request = request.model_copy(
             update={
                 "avoided_meal_tags": avoid_tags,
+                "required_meal_tags": required_tags,
+                "requested_meal_periods": set(replan_request.request.requested_meal_periods)
+                | extracted.requested_meal_periods,
                 "interests": interests,
                 "preferred_spot_id": preferred_spot_id,
             }
         )
         preserved_spot_ids = {item.spot.id for item in old_plan.items if item.kind == "visit"}
-        new_plan = self._planner.plan(request, preferred_spot_id, preserved_spot_ids)
-        issues = self._validator.validate(new_plan, request)
-        if issues:
-            raise ValueError("; ".join(issues))
+        reviewed_plan = self._review_coordinator.plan(request, preferred_spot_id, preserved_spot_ids)
+        new_plan = reviewed_plan.itinerary
+        if new_plan is not None:
+            issues = self._validator.validate(new_plan, request)
+            if issues:
+                raise ValueError("; ".join(issues))
         old_ids = {item.spot.id for item in old_plan.items}
-        new_ids = {item.spot.id for item in new_plan.items}
+        new_ids = {item.spot.id for item in new_plan.items} if new_plan is not None else set()
         return ReplanResponse(
             request=request,
             itinerary=new_plan,
@@ -61,7 +71,12 @@ class Replanner:
                 removed_spot_ids=sorted(old_ids - new_ids),
                 agent_recommendations=recommendations,
             ),
-            missing_information=[],
+            missing_information=(
+                []
+                if new_plan is not None
+                else ["指定条件をすべて満たす旅程は見つかりませんでした"]
+            ),
+            review=reviewed_plan.review,
         )
 
     @staticmethod

@@ -90,6 +90,24 @@ def test_conversation_accepts_structured_input_without_free_text() -> None:
     assert request["prefer_indoor"] is True
 
 
+def test_conversation_reports_an_unsatisfied_required_meal_preference() -> None:
+    response = client.post(
+        "/api/conversations",
+        json={"message": "網走でランチは肉料理にしたいです"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["request"]["required_meal_tags"] == ["meat"]
+    assert body["request"]["requested_meal_periods"] == ["lunch"]
+    if body["itinerary"] is None:
+        assert any(issue["type"] == "meal_preference" for issue in body["review"]["issues"])
+    else:
+        meals = [item for item in body["itinerary"]["items"] if item["kind"] == "meal"]
+        assert meals
+        assert all("meat" in item["spot"]["meal_tags"] for item in meals)
+
+
 def test_conversation_replan_returns_the_same_display_contract() -> None:
     initial = client.post("/api/conversations", json={"message": "景色を見たいです"}).json()
 

@@ -14,9 +14,11 @@ from abashiri.domain.models import (
     WalkingLoad,
 )
 from abashiri.orchestration.replanner import Replanner
+from abashiri.orchestration.review_coordinator import ReviewCoordinator
 from abashiri.planning.itinerary_planner import ItineraryPlanner
 from abashiri.providers.catalog import CatalogProvider
 from abashiri.providers.cosmos_plan_store import PlanStore
+from abashiri.providers.transit_timetable import TransitTimetableProvider
 from abashiri.providers.visit_abashiri import VisitAbashiriProvider
 
 _ABASHIRI_TIMEZONE = timezone(timedelta(hours=9), name="JST")
@@ -27,8 +29,9 @@ _DEFAULT_END_HOUR = 20
 class TripService:
     def __init__(self, concierge: Concierge | None = None) -> None:
         self._concierge = concierge or Concierge()
-        self._planner = ItineraryPlanner(self._load_spots())
-        self._replanner = Replanner(self._planner)
+        self._planner = ItineraryPlanner(self._load_spots(), self._load_transit_timetable())
+        self._review_coordinator = ReviewCoordinator(self._planner)
+        self._replanner = Replanner(self._planner, review_coordinator=self._review_coordinator)
         self._store = PlanStore()
 
     @staticmethod
@@ -47,6 +50,21 @@ class TripService:
             )
         )
         return CatalogProvider(catalog_path).list_spots()
+
+    @staticmethod
+    def _load_transit_timetable() -> TransitTimetableProvider | None:
+        timetable_path = Path(
+            os.getenv(
+                "ABASHIRI_GTFS_PATH",
+                Path(__file__).parents[3] / "data" / "gtfs" / "abashiri_bus.zip",
+            )
+        )
+        if not timetable_path.is_file():
+            return None
+        try:
+            return TransitTimetableProvider.from_zip(timetable_path)
+        except (OSError, ValueError):
+            return None
 
     def create_plan(self, conversation: ConversationRequest) -> ConversationResponse:
         conditions = (
@@ -129,6 +147,8 @@ class TripService:
                 else conditions.interests
             ),
             avoided_meal_tags=conditions.avoided_meal_tags,
+            required_meal_tags=conditions.required_meal_tags,
+            requested_meal_periods=conditions.requested_meal_periods,
             walking_load=(
                 conversation.walking_load or conditions.walking_load or WalkingLoad.STANDARD
             ),
@@ -153,12 +173,17 @@ class TripService:
         if conditions.departure_location is None:
             missing.append("出発地は網走駅として仮定しています")
         missing.append(f"帰着地は{request.return_location}として、終了時刻までに戻る行程にしています")
+        reviewed_plan = self._review_coordinator.plan(request)
+        if reviewed_plan.itinerary is None:
+            missing.append("指定条件をすべて満たす旅程は見つかりませんでした")
         response = ConversationResponse(
             request=request,
-            itinerary=self._planner.plan(request),
+            itinerary=reviewed_plan.itinerary,
             missing_information=missing,
+            review=reviewed_plan.review,
         )
-        self._store.save(response)
+        if response.itinerary is not None:
+            self._store.save(response)
         return response
 
     def replan(self, request: ReplanRequest) -> ReplanResponse:

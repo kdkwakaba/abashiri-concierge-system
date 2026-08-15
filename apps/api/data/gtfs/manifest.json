@@ -1,0 +1,13 @@
+{
+  "feed_name": "Abashiri Bus GTFS-JP",
+  "download_url": "https://ckan.hoda.jp/dataset/24d1dd70-5395-4d6b-b41f-0d83e8eabdb9/resource/c84abf64-f7ba-4d22-8cc1-acac7adbdc6f/download/abashiri_bus.zip",
+  "catalog_url": "https://ckan.hoda.jp/dataset/gtfs-data",
+  "official_source_url": "http://www.abashiribus.com/news/?page_id=563",
+  "license": "CC BY 4.0",
+  "usage_confirmation_url": "https://forms.gle/BhaWhWDUqnwm8WHq9",
+  "output_file": "abashiri_bus.zip",
+  "retrieved_at": null,
+  "sha256": null,
+  "feed_start_date": null,
+  "feed_end_date": null
+}

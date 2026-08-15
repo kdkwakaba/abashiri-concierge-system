@@ -12,3 +12,4 @@ node_modules/
 dist/
 *.tsbuildinfo
 infra/main.json
+apps/api/data/gtfs/*.zip

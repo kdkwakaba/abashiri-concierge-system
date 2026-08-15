@@ -39,6 +39,29 @@ def test_food_replan_keeps_unrelated_conditions_and_excludes_seafood() -> None:
     assert all(item.spot.id != "ryuhyo-kaido" for item in result.itinerary.items)
 
 
+def test_food_replan_makes_meat_a_required_meal_constraint() -> None:
+    request = TripRequest(
+        message="食事を楽しみたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.TRANSIT},
+        interests={"food"},
+    )
+
+    result = TripService().replan(
+        ReplanRequest(request=request, update_message="ランチを肉料理に変えてください")
+    )
+
+    assert result.request.required_meal_tags == {"meat"}
+    assert result.request.requested_meal_periods
+    if result.itinerary is None:
+        assert any(issue.type.value == "meal_preference" for issue in result.review.issues)
+    else:
+        meals = [item for item in result.itinerary.items if item.kind == "meal"]
+        assert meals
+        assert all("meat" in item.spot.meal_tags for item in meals)
+
+
 def test_replan_applies_freeform_budget_and_return_time_conditions() -> None:
     request = TripRequest(
         message="景色を見たい",
@@ -65,7 +88,7 @@ def test_replan_adds_an_explicit_dinner_request_to_the_planning_message() -> Non
         message="景色を見たい",
         start_at=datetime(2026, 8, 6, 10, 0),
         end_at=datetime(2026, 8, 6, 20, 0),
-        travel_modes={TravelMode.TRANSIT},
+        travel_modes={TravelMode.CAR},
         interests={"view"},
     )
 
@@ -82,7 +105,7 @@ def test_replan_compares_against_the_previously_shown_itinerary() -> None:
         message="景色を見たい",
         start_at=datetime(2026, 8, 6, 10, 0),
         end_at=datetime(2026, 8, 6, 18, 0),
-        travel_modes={TravelMode.TRANSIT},
+        travel_modes={TravelMode.CAR},
         interests={"view"},
         recommendation_seed=1,
     )

@@ -34,6 +34,19 @@ class WalkingLoad(StrEnum):
     ANY = "any"
 
 
+class MealPeriod(StrEnum):
+    LUNCH = "lunch"
+    DINNER = "dinner"
+
+
+class ReviewIssueType(StrEnum):
+    OPERATING_HOURS = "operating_hours"
+    SEASONAL_AVAILABILITY = "seasonal_availability"
+    MEAL_PREFERENCE = "meal_preference"
+    TIME_WINDOW = "time_window"
+    TRANSIT_FEASIBILITY = "transit_feasibility"
+
+
 class Source(BaseModel):
     name: str
     url: str
@@ -102,6 +115,8 @@ class TripRequest(BaseModel):
     profile: TravelerProfile = TravelerProfile.FIRST_VISIT
     visited_spot_ids: set[str] = Field(default_factory=set)
     avoided_meal_tags: set[str] = Field(default_factory=set)
+    required_meal_tags: set[str] = Field(default_factory=set)
+    requested_meal_periods: set[MealPeriod] = Field(default_factory=set)
     interests: set[str] = Field(default_factory=set)
     walking_load: WalkingLoad = WalkingLoad.STANDARD
     prefer_indoor: bool = False
@@ -146,6 +161,22 @@ class Itinerary(BaseModel):
     assumptions: list[str]
 
 
+class ReviewIssue(BaseModel):
+    type: ReviewIssueType
+    message: str
+    spot_id: str | None = None
+
+
+class PlanReview(BaseModel):
+    issues: list[ReviewIssue] = Field(default_factory=list)
+    attempts: int = Field(default=1, ge=1)
+    rechecked_agents: list[str] = Field(default_factory=list)
+
+    @property
+    def passed(self) -> bool:
+        return not self.issues
+
+
 class ConversationRequest(BaseModel):
     message: str = Field(default="", max_length=500)
     start_at: datetime | None = None
@@ -186,8 +217,9 @@ class ConversationRequest(BaseModel):
 
 class ConversationResponse(BaseModel):
     request: TripRequest
-    itinerary: Itinerary
+    itinerary: Itinerary | None = None
     missing_information: list[str]
+    review: PlanReview = Field(default_factory=PlanReview)
 
 
 class AgentRecommendation(BaseModel):
@@ -195,6 +227,7 @@ class AgentRecommendation(BaseModel):
     message: str
     prefer_indoor: bool = False
     avoided_meal_tags: set[str] = Field(default_factory=set)
+    required_meal_tags: set[str] = Field(default_factory=set)
 
 
 class ReplanRequest(BaseModel):
@@ -212,6 +245,7 @@ class ReplanningDiff(BaseModel):
 
 class ReplanResponse(BaseModel):
     request: TripRequest
-    itinerary: Itinerary
+    itinerary: Itinerary | None = None
     diff: ReplanningDiff
     missing_information: list[str] = Field(default_factory=list)
+    review: PlanReview = Field(default_factory=PlanReview)

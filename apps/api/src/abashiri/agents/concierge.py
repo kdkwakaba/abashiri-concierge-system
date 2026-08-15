@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 from abashiri.agents.framework import AgentFrameworkRunner
 from abashiri.agents.instruction_loader import load_instruction
-from abashiri.domain.models import TravelerProfile, TravelMode, WalkingLoad
+from abashiri.domain.models import MealPeriod, TravelerProfile, TravelMode, WalkingLoad
 
 
 class ExtractedConditions(BaseModel):
@@ -12,6 +12,8 @@ class ExtractedConditions(BaseModel):
     profile: TravelerProfile = TravelerProfile.FIRST_VISIT
     interests: set[str] = Field(default_factory=set)
     avoided_meal_tags: set[str] = Field(default_factory=set)
+    required_meal_tags: set[str] = Field(default_factory=set)
+    requested_meal_periods: set[MealPeriod] = Field(default_factory=set)
     start_hour: int | None = Field(default=None, ge=0, le=23)
     start_minute: int | None = Field(default=None, ge=0, le=59)
     end_hour: int | None = Field(default=None, ge=0, le=23)
@@ -34,6 +36,8 @@ class _FoundryExtractedConditions(BaseModel):
     profile: TravelerProfile = TravelerProfile.FIRST_VISIT
     interests: list[str] = Field(default_factory=list)
     avoided_meal_tags: list[str] = Field(default_factory=list)
+    required_meal_tags: list[str] = Field(default_factory=list)
+    requested_meal_periods: list[MealPeriod] = Field(default_factory=list)
     start_hour: int | None = Field(default=None, ge=0, le=23)
     start_minute: int | None = Field(default=None, ge=0, le=59)
     end_hour: int | None = Field(default=None, ge=0, le=23)
@@ -85,6 +89,14 @@ class Concierge:
             ("歴史", "history"),
         )
         interests = {interest for keyword, interest in interest_keywords if keyword in message}
+        required_meal_tags = {"meat"} if any(
+            phrase in message for phrase in ("肉料理", "肉が食べ", "ステーキ", "焼肉")
+        ) else set()
+        requested_meal_periods = {
+            period
+            for keyword, period in (("ランチ", MealPeriod.LUNCH), ("昼食", MealPeriod.LUNCH), ("昼ご飯", MealPeriod.LUNCH), ("夕食", MealPeriod.DINNER), ("晩ご飯", MealPeriod.DINNER), ("ディナー", MealPeriod.DINNER))
+            if keyword in message
+        }
         profile = TravelerProfile.FIRST_VISIT
         if "再訪" in message:
             profile = TravelerProfile.REVISITOR
@@ -116,6 +128,8 @@ class Concierge:
             profile=profile,
             interests=interests,
             avoided_meal_tags={"seafood"} if "生もの" in message or "海鮮" in message else set(),
+            required_meal_tags=required_meal_tags,
+            requested_meal_periods=requested_meal_periods,
             start_hour=int(start_time_match.group(1)) if start_time_match else None,
             start_minute=(
                 int(start_time_match.group(2)) if start_time_match and start_time_match.group(2)

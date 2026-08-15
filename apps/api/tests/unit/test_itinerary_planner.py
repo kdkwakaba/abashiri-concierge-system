@@ -5,6 +5,19 @@ from abashiri.planning.itinerary_planner import ItineraryPlanner
 from abashiri.providers.mock_catalog import list_spots
 
 
+class _FixedTimetable:
+    def __init__(self, travel_minutes: int) -> None:
+        self._travel_minutes = travel_minutes
+
+    def travel_minutes(
+        self,
+        origin: tuple[float, float],
+        destination: tuple[float, float],
+        departure_at: datetime,
+    ) -> int:
+        return self._travel_minutes
+
+
 def test_planner_excludes_visited_and_incompatible_meals() -> None:
     request = TripRequest(
         message="景色と食事を楽しみたい",
@@ -26,7 +39,7 @@ def test_planner_excludes_visited_and_incompatible_meals() -> None:
         "ryuhyo-kaido",
     }
     assert all(
-        {TravelMode.WALK, TravelMode.CAR, TravelMode.TRANSIT} <= item.travel_minutes_by_mode.keys()
+        {TravelMode.WALK, TravelMode.CAR, TravelMode.TAXI} <= item.travel_minutes_by_mode.keys()
         for item in itinerary.items
         if item.kind == "visit"
     )
@@ -99,7 +112,7 @@ def test_planner_returns_detailed_replacement_candidates() -> None:
         "alternative-3",
     }
     assert alternative.start_at < alternative.end_at
-    assert {TravelMode.WALK, TravelMode.CAR, TravelMode.TRANSIT} <= (
+    assert {TravelMode.WALK, TravelMode.CAR, TravelMode.TAXI} <= (
         alternative.travel_minutes_by_mode.keys()
     )
     assert "入れ替えても" in alternative.selection_reason
@@ -434,25 +447,20 @@ def test_planner_uses_transit_when_walking_would_take_an_hour_or_more() -> None:
         travel_modes={TravelMode.WALK, TravelMode.TRANSIT},
     )
 
-    itinerary = ItineraryPlanner([distant_spot]).plan(request)
+    itinerary = ItineraryPlanner([distant_spot], _FixedTimetable(30)).plan(request)
 
     visit = next(item for item in itinerary.items if item.spot.id == distant_spot.id)
     assert visit.travel_minutes_by_mode[TravelMode.WALK] >= 60
     assert visit.travel_minutes == visit.travel_minutes_by_mode[TravelMode.TRANSIT]
 
 
-def test_planner_uses_shorter_transit_wait_times_during_peak_hours() -> None:
+def test_planner_omits_transit_when_no_valid_timetable_is_available() -> None:
     planner = ItineraryPlanner(list_spots())
     destination = list_spots()[0]
 
-    peak_minutes = planner._travel_minutes_by_mode(
-        None, destination, datetime(2026, 8, 6, 8, 0)
-    )[TravelMode.TRANSIT]
-    daytime_minutes = planner._travel_minutes_by_mode(
+    assert TravelMode.TRANSIT not in planner._travel_minutes_by_mode(
         None, destination, datetime(2026, 8, 6, 13, 0)
-    )[TravelMode.TRANSIT]
-
-    assert peak_minutes + 10 == daytime_minutes
+    )
 
 
 def test_planner_includes_a_return_to_abashiri_station_by_the_end_time() -> None:
@@ -463,7 +471,7 @@ def test_planner_includes_a_return_to_abashiri_station_by_the_end_time() -> None
         travel_modes={TravelMode.TRANSIT},
     )
 
-    itinerary = ItineraryPlanner(list_spots()).plan(request)
+    itinerary = ItineraryPlanner(list_spots(), _FixedTimetable(15)).plan(request)
 
     return_item = itinerary.items[-1]
     assert return_item.kind == "return"
@@ -487,7 +495,7 @@ def test_planner_excludes_a_spot_that_cannot_return_before_the_end_time() -> Non
         travel_modes={TravelMode.TRANSIT},
     )
 
-    itinerary = ItineraryPlanner([distant_spot]).plan(request)
+    itinerary = ItineraryPlanner([distant_spot], _FixedTimetable(45)).plan(request)
 
     assert all(item.spot.id != distant_spot.id for item in itinerary.items)
     assert any(

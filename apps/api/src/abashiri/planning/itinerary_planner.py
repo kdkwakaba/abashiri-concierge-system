@@ -11,6 +11,7 @@ from abashiri.domain.models import (
     TripRequest,
     WalkingLoad,
 )
+from abashiri.providers.transit_timetable import TransitTimetableProvider
 
 
 class ItineraryPlanner:
@@ -20,10 +21,12 @@ class ItineraryPlanner:
     _ABASHIRI_STATION = (44.0206, 144.2546)
     _WALKING_SPEED_KMH = 4.5
     _CAR_SPEED_KMH = 35
-    _TRANSIT_SPEED_KMH = 25
 
-    def __init__(self, spots: list[Spot]) -> None:
+    def __init__(
+        self, spots: list[Spot], transit_timetable: TransitTimetableProvider | None = None
+    ) -> None:
         self._spots = spots
+        self._transit_timetable = transit_timetable
 
     def plan(
         self,
@@ -278,7 +281,7 @@ class ItineraryPlanner:
             total_cost_yen=total_cost,
             summary="条件を満たす候補を、移動と滞在時間を含めて時刻順に並べました。",
             assumptions=[
-                f"出発地は{request.departure_location}、帰着地は{request.return_location}です。移動時間は距離から算出した概算で、徒歩・車・公共交通機関を比較して表示します。公共交通機関は出発時刻に応じた待ち時間を加えています。徒歩で1時間以上の区間は車または公共交通機関を前提にしています。",
+                f"出発地は{request.departure_location}、帰着地は{request.return_location}です。徒歩・車・タクシーの移動時間は距離から算出した概算です。公共交通機関は有効な公式GTFS時刻表で経路が確認できた区間だけを表示します。徒歩で1時間以上の区間は車または時刻表で確認できた公共交通機関を前提にしています。",
                 f"同行者は{self._party_summary(request)}です。年齢層に配慮して提案しています。",
                 "営業時間と提供内容は出発前に公式情報で確認してください。",
                 *(
@@ -354,6 +357,10 @@ class ItineraryPlanner:
         for spot in shuffled_candidates:
             if spot.meal_tags & request.avoided_meal_tags:
                 continue
+            if not request.required_meal_tags <= spot.meal_tags:
+                if not any(candidate.spot_id == spot.id for candidate in excluded):
+                    excluded.append(self._excluded(spot, "希望する食事内容に合いません"))
+                continue
             travel = self._travel(current_spot, spot, request.travel_modes, current_time)
             if travel is None:
                 if not any(candidate.spot_id == spot.id for candidate in excluded):
@@ -403,6 +410,8 @@ class ItineraryPlanner:
     def _estimated_meal(
         self, request: TripRequest, current_time: datetime, target: datetime
     ) -> ItineraryItem | None:
+        if request.required_meal_tags or request.avoided_meal_tags or request.requested_meal_periods:
+            return None
         arrival = max(current_time, target)
         finish = arrival + timedelta(minutes=60)
         if finish > request.end_at:
@@ -505,24 +514,18 @@ class ItineraryPlanner:
             return {}
         distance_km = self._road_distance_km(origin_coordinates, destination_coordinates)
         car_minutes = ceil(distance_km / self._CAR_SPEED_KMH * 60 + 5)
-        return {
+        minutes_by_mode = {
             TravelMode.WALK: ceil(distance_km / self._WALKING_SPEED_KMH * 60),
             TravelMode.CAR: car_minutes,
-            TravelMode.TRANSIT: ceil(distance_km / self._TRANSIT_SPEED_KMH * 60)
-            + self._transit_wait_minutes(departure_at),
             TravelMode.TAXI: car_minutes + 3,
         }
-
-    @staticmethod
-    def _transit_wait_minutes(departure_at: datetime) -> int:
-        departure_hour = departure_at.hour
-        if 7 <= departure_hour < 9 or 16 <= departure_hour < 18:
-            return 10
-        if 9 <= departure_hour < 18:
-            return 20
-        if 18 <= departure_hour < 20:
-            return 30
-        return 45
+        if self._transit_timetable is not None:
+            transit_minutes = self._transit_timetable.travel_minutes(
+                origin_coordinates, destination_coordinates, departure_at
+            )
+            if transit_minutes is not None:
+                minutes_by_mode[TravelMode.TRANSIT] = transit_minutes
+        return minutes_by_mode
 
     def _return_item(
         self, origin: Spot | None, departure_at: datetime, request: TripRequest
@@ -600,6 +603,8 @@ class ItineraryPlanner:
             return "訪問済みのため除外しました"
         if spot.meal_tags & request.avoided_meal_tags:
             return "食事制約に合いません"
+        if "food" in spot.categories and not request.required_meal_tags <= spot.meal_tags:
+            return "希望する食事内容に合いません"
         if spot.available_months and not ItineraryPlanner._is_available_during_trip(spot, request):
             return "この時期は営業・見頃の対象外です"
         return None
