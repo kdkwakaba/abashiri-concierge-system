@@ -16,6 +16,7 @@ from abashiri.providers.transit_timetable import TransitTimetableProvider
 
 class ItineraryPlanner:
     _DEFAULT_MEAL_PRICE_PER_PERSON_YEN = 1500
+    _IZAKAYA_MEAL_MINUTES = 90
     _DAILY_END_HOUR = 20
     _MAX_VISITS_PER_DAY = 3
     _ABASHIRI_STATION = (44.0206, 144.2546)
@@ -33,6 +34,7 @@ class ItineraryPlanner:
         request: TripRequest,
         preferred_spot_id: str | None = None,
         preserved_spot_ids: set[str] | None = None,
+        allow_constrained_estimated_meal: bool = False,
     ) -> Itinerary:
         randomizer = Random(request.recommendation_seed)
         preferred_spot_ids = set(preserved_spot_ids or ())
@@ -112,7 +114,9 @@ class ItineraryPlanner:
                     current_spot,
                     randomizer,
                 )
-                meal_item = meal_item or self._estimated_meal(request, current_time, meal_target)
+                meal_item = meal_item or self._estimated_meal(
+                    request, current_time, meal_target, allow_constrained_estimated_meal
+                )
                 if (
                     meal_item is not None
                     and self._fits_budget(total_cost, meal_item.spot, request)
@@ -217,7 +221,9 @@ class ItineraryPlanner:
                 current_spot,
                 randomizer,
             )
-            meal_item = meal_item or self._estimated_meal(request, current_time, meal_target)
+            meal_item = meal_item or self._estimated_meal(
+                request, current_time, meal_target, allow_constrained_estimated_meal
+            )
             if (
                 meal_item is not None
                 and self._fits_budget(total_cost, meal_item.spot, request)
@@ -250,7 +256,9 @@ class ItineraryPlanner:
                 current_spot,
                 randomizer,
             )
-            dinner_item = dinner_item or self._estimated_meal(request, current_time, dinner_target)
+            dinner_item = dinner_item or self._estimated_meal(
+                request, current_time, dinner_target, allow_constrained_estimated_meal
+            )
             if (
                 dinner_item is not None
                 and self._fits_budget(total_cost, dinner_item.spot, request)
@@ -372,7 +380,7 @@ class ItineraryPlanner:
             opening = datetime.combine(arrival.date(), spot.open_time, tzinfo=arrival.tzinfo)
             closing = datetime.combine(arrival.date(), spot.close_time, tzinfo=arrival.tzinfo)
             arrival = max(arrival, opening)
-            finish = arrival + timedelta(minutes=spot.visit_minutes)
+            finish = arrival + timedelta(minutes=self._meal_duration_minutes(spot))
             if target.hour < 15 and (arrival.time() >= time(15, 0) or finish.time() > time(15, 0)):
                 if not any(candidate.spot_id == spot.id for candidate in excluded):
                     excluded.append(self._excluded(spot, "ランチ営業時間内に食事を完了できません"))
@@ -404,13 +412,17 @@ class ItineraryPlanner:
         return None
 
     def _estimated_meal(
-        self, request: TripRequest, current_time: datetime, target: datetime
+        self,
+        request: TripRequest,
+        current_time: datetime,
+        target: datetime,
+        allow_constrained_estimated_meal: bool = False,
     ) -> ItineraryItem | None:
         if (
             request.required_meal_tags
             or request.avoided_meal_tags
             or request.requested_meal_periods
-        ):
+        ) and not allow_constrained_estimated_meal:
             return None
         arrival = max(current_time, target)
         finish = arrival + timedelta(minutes=60)
@@ -419,7 +431,7 @@ class ItineraryPlanner:
         spot = Spot(
             id="estimated-meal",
             name="食事（店舗未指定）",
-            description="店舗が指定されていないため、食事料金を1人あたり1,500円で見積もります。",
+            description="条件に合う店舗は、現地で営業時間と提供内容を確認して選びます。",
             categories={"food"},
             open_time=time(0, 0),
             close_time=time(23, 59),
@@ -439,8 +451,16 @@ class ItineraryPlanner:
             travel_minutes=0,
             travel_minutes_by_mode={},
             kind="meal",
-            selection_reason="店舗未指定のため、食事時間と1人あたり1,500円の概算を確保しました。",
+            selection_reason="条件に合う実店舗が未登録のため、確認前提の食事時間を確保しました。",
         )
+
+    @classmethod
+    def _meal_duration_minutes(cls, spot: Spot) -> int:
+        attributes = {value.casefold() for value in spot.categories | spot.meal_tags}
+        description = f"{spot.name} {spot.description}".casefold()
+        if "居酒屋" in description or "izakaya" in description or "izakaya" in attributes:
+            return max(spot.visit_minutes, cls._IZAKAYA_MEAL_MINUTES)
+        return spot.visit_minutes
 
     @staticmethod
     def _party_size(request: TripRequest) -> int:

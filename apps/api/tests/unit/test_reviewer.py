@@ -1,6 +1,7 @@
 from datetime import datetime, time
 
 from abashiri.domain.models import MealPeriod, Source, Spot, TravelMode, TripRequest
+from abashiri.orchestration.review_coordinator import ReviewCoordinator
 from abashiri.planning.itinerary_planner import ItineraryPlanner
 from abashiri.planning.reviewer import ItineraryReviewer
 
@@ -37,3 +38,45 @@ def test_reviewer_rejects_a_seafood_meal_when_meat_is_required() -> None:
     review = ItineraryReviewer().review(itinerary, request)
 
     assert any(issue.type.value == "meal_preference" for issue in review.issues)
+
+
+def test_review_coordinator_returns_a_safe_meal_alternative_when_exact_match_is_unavailable(
+) -> None:
+    seafood_restaurant = Spot(
+        id="seafood-restaurant",
+        name="回転寿司",
+        description="海鮮料理店",
+        categories={"food"},
+        open_time=time(11, 0),
+        close_time=time(21, 0),
+        visit_minutes=60,
+        price_yen=1200,
+        latitude=44.0206,
+        longitude=144.2546,
+        meal_tags={"seafood"},
+        source=Source(
+            name="test", url="https://example.test", retrieved_at=datetime(2026, 8, 1)
+        ),
+    )
+    cooked_restaurant = seafood_restaurant.model_copy(
+        update={"id": "cooked-restaurant", "name": "食堂", "meal_tags": {"cooked"}}
+    )
+    request = TripRequest(
+        message="ランチは肉料理にしたい。海鮮は避けたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.CAR},
+        required_meal_tags={"meat"},
+        avoided_meal_tags={"seafood"},
+        requested_meal_periods={MealPeriod.LUNCH},
+    )
+
+    result = ReviewCoordinator(
+        ItineraryPlanner([seafood_restaurant, cooked_restaurant])
+    ).plan(request)
+
+    assert result.itinerary is not None
+    meals = [item for item in result.itinerary.items if item.kind == "meal"]
+    assert [meal.spot.id for meal in meals] == ["cooked-restaurant"]
+    assert any(issue.type.value == "meal_preference" for issue in result.review.issues)
+    assert "代替案" in result.itinerary.assumptions[-1]

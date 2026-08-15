@@ -100,12 +100,12 @@ def test_conversation_reports_an_unsatisfied_required_meal_preference() -> None:
     body = response.json()
     assert body["request"]["required_meal_tags"] == ["meat"]
     assert body["request"]["requested_meal_periods"] == ["lunch"]
-    if body["itinerary"] is None:
-        assert any(issue["type"] == "meal_preference" for issue in body["review"]["issues"])
-    else:
-        meals = [item for item in body["itinerary"]["items"] if item["kind"] == "meal"]
-        assert meals
-        assert all("meat" in item["spot"]["meal_tags"] for item in meals)
+    assert body["itinerary"] is not None
+    meals = [item for item in body["itinerary"]["items"] if item["kind"] == "meal"]
+    assert meals
+    assert all("seafood" not in item["spot"]["meal_tags"] for item in meals)
+    assert any(issue["type"] == "meal_preference" for issue in body["review"]["issues"])
+    assert any("代替案" in assumption for assumption in body["itinerary"]["assumptions"])
 
 
 def test_conversation_replan_returns_the_same_display_contract() -> None:

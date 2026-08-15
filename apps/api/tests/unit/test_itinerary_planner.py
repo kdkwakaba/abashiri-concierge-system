@@ -1,4 +1,4 @@
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
 from abashiri.domain.models import PartyMember, Source, Spot, TravelMode, TripRequest, WalkingLoad
 from abashiri.planning.itinerary_planner import ItineraryPlanner
@@ -336,6 +336,32 @@ def test_planner_schedules_dinner_when_an_evening_window_is_available() -> None:
         and time(17, 0) <= item.start_at.time() <= time(20, 0)
         for item in itinerary.items
     )
+
+
+def test_planner_reserves_ninety_minutes_for_an_izakaya_dinner() -> None:
+    izakaya = list_spots()[0].model_copy(
+        update={
+            "id": "izakaya",
+            "name": "網走居酒屋",
+            "description": "地元料理を楽しめる居酒屋です。",
+            "categories": {"food"},
+            "meal_tags": {"izakaya"},
+            "open_time": time(17, 0),
+            "close_time": time(21, 0),
+            "visit_minutes": 60,
+        }
+    )
+    request = TripRequest(
+        message="晩ご飯を食べたい",
+        start_at=datetime(2026, 8, 6, 16, 30),
+        end_at=datetime(2026, 8, 6, 20, 30),
+        travel_modes={TravelMode.CAR},
+    )
+
+    itinerary = ItineraryPlanner([izakaya]).plan(request)
+
+    dinner = next(item for item in itinerary.items if item.kind == "meal")
+    assert dinner.end_at - dinner.start_at == timedelta(minutes=90)
 
 
 def test_planner_totals_all_per_person_fees_and_estimated_meal() -> None:
