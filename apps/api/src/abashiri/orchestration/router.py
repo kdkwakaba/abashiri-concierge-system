@@ -12,7 +12,22 @@ class RecommendationRouter:
         recommendations: list[AgentRecommendation] = []
         if any(word in update_message for word in ("雨", "雪", "寒", "暑")):
             recommendations.append(WeatherSafetyAgent().recommend())
-        if any(word in update_message for word in ("生もの", "海鮮", "アレルギー", "苦手", "肉料理", "ステーキ", "焼肉", "ランチ", "夕食", "晩ご飯", "ディナー")):
+        if any(
+            word in update_message
+            for word in (
+                "生もの",
+                "海鮮",
+                "アレルギー",
+                "苦手",
+                "肉料理",
+                "ステーキ",
+                "焼肉",
+                "ランチ",
+                "夕食",
+                "晩ご飯",
+                "ディナー",
+            )
+        ):
             recommendations.append(FoodAgent().recommend())
         if any(word in update_message for word in ("歩け", "車", "バス", "タクシー", "移動")):
             recommendations.append(MobilityAgent().recommend())
@@ -26,7 +41,10 @@ class RecommendationRouter:
             recommendations.append(FoodAgent().recommend())
         if ReviewIssueType.TRANSIT_FEASIBILITY in issue_types:
             recommendations.append(MobilityAgent().recommend())
-        if ReviewIssueType.OPERATING_HOURS in issue_types or ReviewIssueType.SEASONAL_AVAILABILITY in issue_types:
+        if (
+            ReviewIssueType.OPERATING_HOURS in issue_types
+            or ReviewIssueType.SEASONAL_AVAILABILITY in issue_types
+        ):
             recommendations.append(LocalGuideAgent().recommend())
         if ReviewIssueType.TIME_WINDOW in issue_types:
             recommendations.append(MobilityAgent().recommend())

@@ -4,8 +4,8 @@ from datetime import timedelta
 
 from abashiri.agents.concierge import Concierge, ExtractedConditions
 from abashiri.domain.models import ReplanningDiff, ReplanRequest, ReplanResponse, TripRequest
-from abashiri.orchestration.router import RecommendationRouter
 from abashiri.orchestration.review_coordinator import ReviewCoordinator
+from abashiri.orchestration.router import RecommendationRouter
 from abashiri.planning.itinerary_planner import ItineraryPlanner
 from abashiri.planning.validator import ConstraintValidator
 
@@ -55,7 +55,9 @@ class Replanner:
             }
         )
         preserved_spot_ids = {item.spot.id for item in old_plan.items if item.kind == "visit"}
-        reviewed_plan = self._review_coordinator.plan(request, preferred_spot_id, preserved_spot_ids)
+        reviewed_plan = self._review_coordinator.plan(
+            request, preferred_spot_id, preserved_spot_ids
+        )
         new_plan = reviewed_plan.itinerary
         if new_plan is not None:
             issues = self._validator.validate(new_plan, request)
@@ -72,9 +74,7 @@ class Replanner:
                 agent_recommendations=recommendations,
             ),
             missing_information=(
-                []
-                if new_plan is not None
-                else ["指定条件をすべて満たす旅程は見つかりませんでした"]
+                [] if new_plan is not None else ["指定条件をすべて満たす旅程は見つかりませんでした"]
             ),
             review=reviewed_plan.review,
         )

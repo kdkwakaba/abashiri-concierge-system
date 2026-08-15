@@ -6,7 +6,7 @@ import hashlib
 import io
 import json
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.request import urlopen
@@ -40,7 +40,7 @@ def _write_manifest(output: Path, source_url: str) -> None:
         {
             "download_url": source_url,
             "output_file": output.name,
-            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            "retrieved_at": datetime.now(UTC).isoformat(),
             "sha256": hashlib.file_digest(output.open("rb"), "sha256").hexdigest(),
             **_feed_period(output),
         }

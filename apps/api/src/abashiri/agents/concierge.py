@@ -89,12 +89,21 @@ class Concierge:
             ("歴史", "history"),
         )
         interests = {interest for keyword, interest in interest_keywords if keyword in message}
-        required_meal_tags = {"meat"} if any(
-            phrase in message for phrase in ("肉料理", "肉が食べ", "ステーキ", "焼肉")
-        ) else set()
+        required_meal_tags = (
+            {"meat"}
+            if any(phrase in message for phrase in ("肉料理", "肉が食べ", "ステーキ", "焼肉"))
+            else set()
+        )
         requested_meal_periods = {
             period
-            for keyword, period in (("ランチ", MealPeriod.LUNCH), ("昼食", MealPeriod.LUNCH), ("昼ご飯", MealPeriod.LUNCH), ("夕食", MealPeriod.DINNER), ("晩ご飯", MealPeriod.DINNER), ("ディナー", MealPeriod.DINNER))
+            for keyword, period in (
+                ("ランチ", MealPeriod.LUNCH),
+                ("昼食", MealPeriod.LUNCH),
+                ("昼ご飯", MealPeriod.LUNCH),
+                ("夕食", MealPeriod.DINNER),
+                ("晩ご飯", MealPeriod.DINNER),
+                ("ディナー", MealPeriod.DINNER),
+            )
             if keyword in message
         }
         profile = TravelerProfile.FIRST_VISIT
@@ -132,13 +141,19 @@ class Concierge:
             requested_meal_periods=requested_meal_periods,
             start_hour=int(start_time_match.group(1)) if start_time_match else None,
             start_minute=(
-                int(start_time_match.group(2)) if start_time_match and start_time_match.group(2)
-                else 30 if start_time_match and "半" in start_time_match.group(0) else None
+                int(start_time_match.group(2))
+                if start_time_match and start_time_match.group(2)
+                else 30
+                if start_time_match and "半" in start_time_match.group(0)
+                else None
             ),
             end_hour=int(end_time_match.group(1)) if end_time_match else None,
             end_minute=(
-                int(end_time_match.group(2)) if end_time_match and end_time_match.group(2)
-                else 30 if end_time_match and "半" in end_time_match.group(0) else None
+                int(end_time_match.group(2))
+                if end_time_match and end_time_match.group(2)
+                else 30
+                if end_time_match and "半" in end_time_match.group(0)
+                else None
             ),
             travel_month=(
                 int(month_match.group(1))
@@ -152,9 +167,7 @@ class Concierge:
                     None,
                 )
             ),
-            travel_days=(
-                int(stay_match.group(2) or stay_match.group(3)) if stay_match else None
-            ),
+            travel_days=(int(stay_match.group(2) or stay_match.group(3)) if stay_match else None),
             walking_load=(
                 WalkingLoad.SHORT
                 if re.search(r"あまり歩(?:け|き)|歩く距離を短|長距離を歩", message)

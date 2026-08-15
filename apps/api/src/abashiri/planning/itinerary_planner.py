@@ -113,16 +113,18 @@ class ItineraryPlanner:
                     randomizer,
                 )
                 meal_item = meal_item or self._estimated_meal(request, current_time, meal_target)
-                if meal_item is not None and self._fits_budget(
-                    total_cost, meal_item.spot, request
-                ) and self._can_return_by(
-                    (
-                        meal_item.spot
-                        if self._coordinates(meal_item.spot) is not None
-                        else current_spot
-                    ),
-                    meal_item.end_at,
-                    request,
+                if (
+                    meal_item is not None
+                    and self._fits_budget(total_cost, meal_item.spot, request)
+                    and self._can_return_by(
+                        (
+                            meal_item.spot
+                            if self._coordinates(meal_item.spot) is not None
+                            else current_spot
+                        ),
+                        meal_item.end_at,
+                        request,
+                    )
                 ):
                     items.append(meal_item)
                     total_cost += self._cost_for_spot(meal_item.spot, request)
@@ -183,9 +185,8 @@ class ItineraryPlanner:
                 excluded.append(
                     self._excluded(spot, f"{request.return_location}への帰着時刻に間に合いません")
                 )
-            elif (
-                request.budget_yen is not None
-                and not self._fits_budget(total_cost, spot, request)
+            elif request.budget_yen is not None and not self._fits_budget(
+                total_cost, spot, request
             ):
                 excluded.append(self._excluded(spot, "予算を超えます"))
             else:
@@ -285,9 +286,7 @@ class ItineraryPlanner:
                 f"同行者は{self._party_summary(request)}です。年齢層に配慮して提案しています。",
                 "営業時間と提供内容は出発前に公式情報で確認してください。",
                 *(
-                    [
-                        "店舗未指定の食事は、1人あたり1,500円で見積もっています。"
-                    ]
+                    ["店舗未指定の食事は、1人あたり1,500円で見積もっています。"]
                     if any(item.spot.id == "estimated-meal" for item in items)
                     else []
                 ),
@@ -391,10 +390,7 @@ class ItineraryPlanner:
                         and return_item.end_at <= request.end_at
                     )
                 )
-                and (
-                    request.budget_yen is None
-                    or self._fits_budget(total_cost, spot, request)
-                )
+                and (request.budget_yen is None or self._fits_budget(total_cost, spot, request))
             ):
                 return ItineraryItem(
                     spot=spot,
@@ -410,7 +406,11 @@ class ItineraryPlanner:
     def _estimated_meal(
         self, request: TripRequest, current_time: datetime, target: datetime
     ) -> ItineraryItem | None:
-        if request.required_meal_tags or request.avoided_meal_tags or request.requested_meal_periods:
+        if (
+            request.required_meal_tags
+            or request.avoided_meal_tags
+            or request.requested_meal_periods
+        ):
             return None
         arrival = max(current_time, target)
         finish = arrival + timedelta(minutes=60)
@@ -591,9 +591,7 @@ class ItineraryPlanner:
         longitude_delta = destination_longitude - origin_longitude
         haversine = (
             sin(latitude_delta / 2) ** 2
-            + cos(origin_latitude)
-            * cos(destination_latitude)
-            * sin(longitude_delta / 2) ** 2
+            + cos(origin_latitude) * cos(destination_latitude) * sin(longitude_delta / 2) ** 2
         )
         return 1.25 * 6371 * 2 * asin(sqrt(haversine))
 
@@ -644,9 +642,7 @@ class ItineraryPlanner:
         preferences = []
         if request.prefer_indoor and spot.indoor:
             preferences.append("屋内で過ごしやすい")
-        if request.walking_load == WalkingLoad.SHORT and (
-            spot.indoor or spot.visit_minutes <= 60
-        ):
+        if request.walking_load == WalkingLoad.SHORT and (spot.indoor or spot.visit_minutes <= 60):
             preferences.append("移動と滞在の負担を抑えやすい")
         preference_text = f"{'・'.join(preferences)}ため、" if preferences else ""
         if matched:

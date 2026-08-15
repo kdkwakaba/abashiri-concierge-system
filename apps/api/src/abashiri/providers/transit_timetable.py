@@ -41,7 +41,9 @@ class TransitTimetableProvider:
         self._maximum_stop_walk_meters = maximum_stop_walk_meters
 
     @classmethod
-    def from_zip(cls, path: Path, maximum_stop_walk_meters: int = 750) -> "TransitTimetableProvider":
+    def from_zip(
+        cls, path: Path, maximum_stop_walk_meters: int = 750
+    ) -> "TransitTimetableProvider":
         with ZipFile(path) as archive:
             rows = {
                 name: cls._read_csv(archive, name)
@@ -89,9 +91,7 @@ class TransitTimetableProvider:
                         )
                     )
         calendar = {
-            row["service_id"]: row
-            for row in rows.get("calendar.txt", [])
-            if row.get("service_id")
+            row["service_id"]: row for row in rows.get("calendar.txt", []) if row.get("service_id")
         }
         calendar_dates = {
             (row["service_id"], cls._parse_date(row["date"])): int(row["exception_type"])
@@ -99,9 +99,25 @@ class TransitTimetableProvider:
             if row.get("service_id") and row.get("date") and row.get("exception_type")
         }
         feed_info = rows.get("feed_info.txt", [])
-        feed_start_date = cls._parse_date(feed_info[0]["feed_start_date"]) if feed_info and feed_info[0].get("feed_start_date") else None
-        feed_end_date = cls._parse_date(feed_info[0]["feed_end_date"]) if feed_info and feed_info[0].get("feed_end_date") else None
-        return cls(stops, connections, calendar, calendar_dates, feed_start_date, feed_end_date, maximum_stop_walk_meters)
+        feed_start_date = (
+            cls._parse_date(feed_info[0]["feed_start_date"])
+            if feed_info and feed_info[0].get("feed_start_date")
+            else None
+        )
+        feed_end_date = (
+            cls._parse_date(feed_info[0]["feed_end_date"])
+            if feed_info and feed_info[0].get("feed_end_date")
+            else None
+        )
+        return cls(
+            stops,
+            connections,
+            calendar,
+            calendar_dates,
+            feed_start_date,
+            feed_end_date,
+            maximum_stop_walk_meters,
+        )
 
     def travel_minutes(
         self,
@@ -120,10 +136,15 @@ class TransitTimetableProvider:
             if connection.service_id not in active_services:
                 continue
             earliest_departure = earliest_arrival_by_stop.get(connection.origin_stop_id)
-            if earliest_departure is not None and earliest_departure <= connection.departure_seconds:
+            if (
+                earliest_departure is not None
+                and earliest_departure <= connection.departure_seconds
+            ):
                 current_arrival = earliest_arrival_by_stop.get(connection.destination_stop_id)
                 if current_arrival is None or connection.arrival_seconds < current_arrival:
-                    earliest_arrival_by_stop[connection.destination_stop_id] = connection.arrival_seconds
+                    earliest_arrival_by_stop[connection.destination_stop_id] = (
+                        connection.arrival_seconds
+                    )
         destination_walks = self._nearby_stop_walk_minutes(destination)
         arrival_seconds = min(
             (
@@ -135,7 +156,9 @@ class TransitTimetableProvider:
         )
         if arrival_seconds is None:
             return None
-        departure_seconds = departure_at.hour * 3600 + departure_at.minute * 60 + departure_at.second
+        departure_seconds = (
+            departure_at.hour * 3600 + departure_at.minute * 60 + departure_at.second
+        )
         return ceil((arrival_seconds - departure_seconds) / 60)
 
     def _is_feed_valid_for(self, service_date: date) -> bool:
@@ -144,14 +167,16 @@ class TransitTimetableProvider:
         )
 
     def _active_services(self, service_date: date) -> set[str]:
-        weekday = (
-            "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"
-        )[service_date.weekday()]
+        weekday = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")[
+            service_date.weekday()
+        ]
         active = {
             service_id
             for service_id, rule in self._calendar.items()
             if rule.get(weekday) == "1"
-            and self._parse_date(rule["start_date"]) <= service_date <= self._parse_date(rule["end_date"])
+            and self._parse_date(rule["start_date"])
+            <= service_date
+            <= self._parse_date(rule["end_date"])
         }
         for (service_id, exception_date), exception_type in self._calendar_dates.items():
             if exception_date == service_date:
@@ -164,7 +189,9 @@ class TransitTimetableProvider:
     def _nearby_stop_arrivals(
         self, coordinates: tuple[float, float], departure_at: datetime
     ) -> dict[str, int]:
-        departure_seconds = departure_at.hour * 3600 + departure_at.minute * 60 + departure_at.second
+        departure_seconds = (
+            departure_at.hour * 3600 + departure_at.minute * 60 + departure_at.second
+        )
         return {
             stop_id: departure_seconds + walk_minutes * 60
             for stop_id, walk_minutes in self._nearby_stop_walk_minutes(coordinates).items()
@@ -198,5 +225,8 @@ class TransitTimetableProvider:
         destination_latitude, destination_longitude = map(radians, destination)
         latitude_delta = destination_latitude - origin_latitude
         longitude_delta = destination_longitude - origin_longitude
-        haversine = sin(latitude_delta / 2) ** 2 + cos(origin_latitude) * cos(destination_latitude) * sin(longitude_delta / 2) ** 2
+        haversine = (
+            sin(latitude_delta / 2) ** 2
+            + cos(origin_latitude) * cos(destination_latitude) * sin(longitude_delta / 2) ** 2
+        )
         return 6371000 * 2 * asin(sqrt(haversine))
