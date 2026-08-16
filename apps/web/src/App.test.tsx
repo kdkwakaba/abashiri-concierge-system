@@ -95,11 +95,11 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { name: "コンシェルジュが旅を検討中です" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveClass("loading-overlay");
-    expect(screen.getByText(/^網走メモ:/)).toBeInTheDocument();
+    expect(screen.getByText("網走メモ")).toBeInTheDocument();
     resolveResponse!(new Response(`event: itinerary\ndata: ${JSON.stringify(itinerary)}\n\n`, { status: 200 }));
   });
 
-  it("rotates Abashiri trivia every 15 seconds while waiting", async () => {
+  it("rotates Abashiri trivia every 10 seconds while waiting", async () => {
     let resolveResponse: (response: Response) => void;
     vi.useFakeTimers();
     vi.spyOn(Math, "random")
@@ -115,7 +115,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "旅を相談する" }));
 
     expect(screen.getByText(/網走はオホーツク海に面し/)).toBeInTheDocument();
-    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(screen.getByText(/モヨロ貝塚は/)).toBeInTheDocument();
     resolveResponse!(new Response(`event: itinerary\ndata: ${JSON.stringify(itinerary)}\n\n`, { status: 200 }));
   });

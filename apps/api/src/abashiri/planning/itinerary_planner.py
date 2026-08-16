@@ -7,6 +7,7 @@ from abashiri.domain.models import (
     ExcludedCandidate,
     Itinerary,
     ItineraryItem,
+    MealPeriod,
     Spot,
     TravelMode,
     TripRequest,
@@ -124,7 +125,7 @@ class ItineraryPlanner:
                     excluded,
                     current_spot,
                     randomizer,
-                    preferred_spot_id,
+                    self._preferred_spot_for_meal(preferred_spot_id, request, meal_target),
                     require_substantial_meal=meal_target.hour >= 15,
                 )
                 meal_item = meal_item or self._estimated_meal(
@@ -233,7 +234,7 @@ class ItineraryPlanner:
                 excluded,
                 current_spot,
                 randomizer,
-                preferred_spot_id,
+                self._preferred_spot_for_meal(preferred_spot_id, request, meal_target),
                 require_substantial_meal=meal_target.hour >= 15,
             )
             meal_item = meal_item or self._estimated_meal(
@@ -270,7 +271,7 @@ class ItineraryPlanner:
                 excluded,
                 current_spot,
                 randomizer,
-                preferred_spot_id,
+                self._preferred_spot_for_meal(preferred_spot_id, request, dinner_target),
                 require_substantial_meal=True,
             )
             dinner_item = dinner_item or self._estimated_meal(
@@ -485,6 +486,15 @@ class ItineraryPlanner:
         if "居酒屋" in description or "izakaya" in description or "izakaya" in attributes:
             return max(spot.visit_minutes, cls._IZAKAYA_MEAL_MINUTES)
         return spot.visit_minutes
+
+    @staticmethod
+    def _preferred_spot_for_meal(
+        preferred_spot_id: str | None, request: TripRequest, target: datetime
+    ) -> str | None:
+        if preferred_spot_id is None or not request.requested_meal_periods:
+            return preferred_spot_id
+        target_period = MealPeriod.LUNCH if target.hour < 15 else MealPeriod.DINNER
+        return preferred_spot_id if target_period in request.requested_meal_periods else None
 
     @classmethod
     def _visit_duration_minutes(cls, spot: Spot) -> int:

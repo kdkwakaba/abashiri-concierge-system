@@ -88,6 +88,31 @@ def test_replan_replaces_previous_meal_preferences_on_a_follow_up_request() -> N
     assert result.request.required_meal_tags == {"seafood"}
 
 
+def test_replan_replaces_the_meal_period_for_a_follow_up_request() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="食事を楽しみたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"food"},
+    )
+    first = service.replan(
+        ReplanRequest(request=request, update_message="お昼ご飯を肉料理に変更してください")
+    )
+
+    result = service.replan(
+        ReplanRequest(
+            request=first.request,
+            previous_itinerary=first.itinerary,
+            update_message="夕飯を肉料理に変更してください",
+        )
+    )
+
+    assert {period.value for period in first.request.requested_meal_periods} == {"lunch"}
+    assert {period.value for period in result.request.requested_meal_periods} == {"dinner"}
+
+
 def test_replan_applies_freeform_budget_and_return_time_conditions() -> None:
     request = TripRequest(
         message="景色を見たい",

@@ -111,6 +111,21 @@ def test_rule_extraction_distinguishes_requested_and_avoided_seafood() -> None:
     assert avoided.avoided_meal_tags == {"seafood"}
 
 
+@pytest.mark.parametrize(
+    ("message", "period"),
+    [
+        ("お昼ご飯を肉料理に変更してください", "lunch"),
+        ("夕飯を肉料理に変更してください", "dinner"),
+        ("夜ご飯を肉料理に変更してください", "dinner"),
+    ],
+)
+def test_rule_extraction_normalizes_meal_period_variants(message: str, period: str) -> None:
+    conditions = Concierge._extract_with_rules(message)
+
+    assert {meal_period.value for meal_period in conditions.requested_meal_periods} == {period}
+    assert conditions.replace_meal_preferences
+
+
 def test_extract_raises_when_configured_foundry_call_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     def fail_run_structured(**_: object) -> None:
         raise OSError("network unavailable")

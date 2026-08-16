@@ -93,7 +93,8 @@ class Concierge:
         interests = {interest for keyword, interest in interest_keywords if keyword in message}
         meal_preference_replaced = bool(
             re.search(
-                r"(?:食事|ランチ|昼食|昼ご飯|夕食|晩ご飯|ディナー).{0,16}(?:変更|にして)", message
+                r"(?:食事|ランチ|お昼|昼食|昼ご飯|夕食|夕飯|晩ご飯|夜ご飯|ディナー).{0,16}(?:変更|にして)",
+                message,
             )
         )
         avoids_seafood = bool(
@@ -116,10 +117,13 @@ class Concierge:
             period
             for keyword, period in (
                 ("ランチ", MealPeriod.LUNCH),
+                ("お昼", MealPeriod.LUNCH),
                 ("昼食", MealPeriod.LUNCH),
                 ("昼ご飯", MealPeriod.LUNCH),
                 ("夕食", MealPeriod.DINNER),
+                ("夕飯", MealPeriod.DINNER),
                 ("晩ご飯", MealPeriod.DINNER),
+                ("夜ご飯", MealPeriod.DINNER),
                 ("ディナー", MealPeriod.DINNER),
             )
             if keyword in message

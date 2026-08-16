@@ -89,28 +89,30 @@ class ItineraryReviewer:
                     message="希望する食事時間帯に利用できる店舗を確保できませんでした",
                 )
             )
+        if MealPeriod.LUNCH in request.requested_meal_periods and not any(
+            meal.start_at.hour < 15 for meal in real_meals
+        ):
+            issues.append(
+                ReviewIssue(
+                    type=ReviewIssueType.TIME_WINDOW,
+                    message="ランチ希望時間帯に食事を確保できませんでした",
+                )
+            )
+        if MealPeriod.DINNER in request.requested_meal_periods and not any(
+            meal.start_at.hour >= 18 for meal in real_meals
+        ):
+            issues.append(
+                ReviewIssue(
+                    type=ReviewIssueType.TIME_WINDOW,
+                    message="夕食希望時間帯に食事を確保できませんでした",
+                )
+            )
         for meal in real_meals:
             if meal.spot.meal_tags & request.avoided_meal_tags:
                 issues.append(
                     ReviewIssue(
                         type=ReviewIssueType.MEAL_PREFERENCE,
                         message=f"{meal.spot.name}が避けたい食事内容に該当します",
-                        spot_id=meal.spot.id,
-                    )
-                )
-            if MealPeriod.LUNCH in request.requested_meal_periods and meal.start_at.hour >= 15:
-                issues.append(
-                    ReviewIssue(
-                        type=ReviewIssueType.TIME_WINDOW,
-                        message=f"{meal.spot.name}がランチ希望時間帯にありません",
-                        spot_id=meal.spot.id,
-                    )
-                )
-            if MealPeriod.DINNER in request.requested_meal_periods and meal.start_at.hour < 18:
-                issues.append(
-                    ReviewIssue(
-                        type=ReviewIssueType.TIME_WINDOW,
-                        message=f"{meal.spot.name}が夕食希望時間帯にありません",
                         spot_id=meal.spot.id,
                     )
                 )

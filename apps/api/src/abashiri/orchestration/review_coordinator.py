@@ -65,7 +65,11 @@ class ReviewCoordinator:
         preserved_spot_ids: set[str] | None,
         strict_review: PlanReview,
     ) -> ReviewedPlan | None:
-        if any(issue.type is not ReviewIssueType.MEAL_PREFERENCE for issue in strict_review.issues):
+        if any(
+            issue.type is not ReviewIssueType.MEAL_PREFERENCE
+            and not (issue.type is ReviewIssueType.TIME_WINDOW and issue.spot_id is None)
+            for issue in strict_review.issues
+        ):
             return None
         alternative_avoided_tags = set(request.avoided_meal_tags)
         if "meat" in request.required_meal_tags:
@@ -111,6 +115,9 @@ class ReviewCoordinator:
         meal_ids = {item.spot.id for item in itinerary.items if item.kind == "meal"}
         return all(
             issue.type is ReviewIssueType.MEAL_PREFERENCE
-            or (issue.type is ReviewIssueType.TIME_WINDOW and issue.spot_id in meal_ids)
+            or (
+                issue.type is ReviewIssueType.TIME_WINDOW
+                and (issue.spot_id is None or issue.spot_id in meal_ids)
+            )
             for issue in review.issues
         )

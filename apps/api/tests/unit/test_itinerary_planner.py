@@ -1,6 +1,14 @@
 from datetime import datetime, time, timedelta
 
-from abashiri.domain.models import PartyMember, Source, Spot, TravelMode, TripRequest, WalkingLoad
+from abashiri.domain.models import (
+    MealPeriod,
+    PartyMember,
+    Source,
+    Spot,
+    TravelMode,
+    TripRequest,
+    WalkingLoad,
+)
 from abashiri.planning.itinerary_planner import ItineraryPlanner
 from abashiri.providers.mock_catalog import list_spots
 
@@ -351,6 +359,23 @@ def test_planner_reserves_at_least_seventy_five_minutes_for_a_visit() -> None:
 
     visit = next(item for item in itinerary.items if item.kind == "visit")
     assert visit.end_at - visit.start_at == timedelta(minutes=75)
+
+
+def test_planner_prioritizes_a_requested_restaurant_only_for_its_meal_period() -> None:
+    request = TripRequest(
+        message="ランチの店を変更したい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        requested_meal_periods={MealPeriod.LUNCH},
+    )
+    lunch_target = datetime(2026, 8, 6, 12, 30)
+    dinner_target = datetime(2026, 8, 6, 18, 0)
+
+    assert ItineraryPlanner._preferred_spot_for_meal("lunch-restaurant", request, lunch_target)
+    assert (
+        ItineraryPlanner._preferred_spot_for_meal("lunch-restaurant", request, dinner_target)
+        is None
+    )
 
 
 def test_planner_excludes_light_meals_for_dinner() -> None:

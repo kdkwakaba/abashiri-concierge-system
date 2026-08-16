@@ -51,8 +51,12 @@ class Replanner:
             update={
                 "avoided_meal_tags": avoid_tags,
                 "required_meal_tags": required_tags,
-                "requested_meal_periods": set(replan_request.request.requested_meal_periods)
-                | extracted.requested_meal_periods,
+                "requested_meal_periods": (
+                    extracted.requested_meal_periods
+                    if extracted.replace_meal_preferences
+                    else set(replan_request.request.requested_meal_periods)
+                    | extracted.requested_meal_periods
+                ),
                 "interests": interests,
                 "preferred_spot_id": preferred_spot_id,
             }

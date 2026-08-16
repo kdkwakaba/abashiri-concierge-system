@@ -189,7 +189,7 @@ function ThinkingPanel({ progress, isReplanning, trivia }: { progress: string[];
   const steps = progress.length > 0 ? progress : ["ご希望を読み取り、旅の条件を整えています。"];
   return <section className="thinking-panel" aria-live="polite" aria-label="コンシェルジュの検討状況">
     <div className="current-ring" aria-hidden="true"><i /><i /><i /></div>
-    <div><p className="eyebrow">ABASHIRI AI CONCIERGE</p><h2>コンシェルジュが{isReplanning ? "旅程を再検討中です" : "旅を検討中です"}</h2><p>{isReplanning ? "新しい条件と時間、移動、予算のバランスを確認しています。" : "海辺の時間を大切に、立ち寄る順番を組み立てています。"}</p><p className="trivia">網走メモ: {trivia}</p></div>
+    <div><p className="eyebrow">ABASHIRI AI CONCIERGE</p><h2>コンシェルジュが{isReplanning ? "旅程を再検討中です" : "旅を検討中です"}</h2><p>{isReplanning ? "新しい条件と時間、移動、予算のバランスを確認しています。" : "海辺の時間を大切に、立ち寄る順番を組み立てています。"}</p><p className="trivia" key={trivia}><span>網走メモ</span>{trivia}</p></div>
     <ol className="thinking-steps">{steps.map((step, index) => <li key={`${step}-${index}`}><span>{String(index + 1).padStart(2, "0")}</span>{step}</li>)}</ol>
   </section>;
 }
@@ -237,7 +237,7 @@ export function App() {
   useEffect(() => {
     if (!loading) return;
     setTrivia(randomTrivia());
-    const timer = window.setInterval(() => setTrivia(randomTrivia()), 15_000);
+    const timer = window.setInterval(() => setTrivia(randomTrivia()), 10_000);
     return () => window.clearInterval(timer);
   }, [loading]);
 
