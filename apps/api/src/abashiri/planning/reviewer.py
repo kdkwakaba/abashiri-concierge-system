@@ -106,7 +106,7 @@ class ItineraryReviewer:
                         spot_id=meal.spot.id,
                     )
                 )
-            if MealPeriod.DINNER in request.requested_meal_periods and meal.start_at.hour < 17:
+            if MealPeriod.DINNER in request.requested_meal_periods and meal.start_at.hour < 18:
                 issues.append(
                     ReviewIssue(
                         type=ReviewIssueType.TIME_WINDOW,

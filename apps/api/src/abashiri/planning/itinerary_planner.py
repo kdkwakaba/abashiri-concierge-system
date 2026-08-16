@@ -18,6 +18,7 @@ from abashiri.providers.transit_timetable import TransitTimetableProvider
 class ItineraryPlanner:
     _DEFAULT_MEAL_PRICE_PER_PERSON_YEN = 1500
     _IZAKAYA_MEAL_MINUTES = 90
+    _MINIMUM_VISIT_MINUTES = 75
     _DAILY_END_HOUR = 20
     _MAX_VISITS_PER_DAY = 3
     _ABASHIRI_STATION = (44.0206, 144.2546)
@@ -110,7 +111,7 @@ class ItineraryPlanner:
                 and current_time
                 + timedelta(
                     minutes=self._minimum_travel_minutes(current_spot, spot, request, current_time)
-                    + spot.visit_minutes
+                    + self._visit_duration_minutes(spot)
                 )
                 > meal_target
             ):
@@ -156,12 +157,12 @@ class ItineraryPlanner:
                 continue
             travel_minutes, travel_minutes_by_mode = travel
             arrival = current_time + timedelta(minutes=travel_minutes)
-            finish = arrival + timedelta(minutes=spot.visit_minutes)
+            finish = arrival + timedelta(minutes=self._visit_duration_minutes(spot))
             opening = datetime.combine(arrival.date(), spot.open_time, tzinfo=arrival.tzinfo)
             closing = datetime.combine(arrival.date(), spot.close_time, tzinfo=arrival.tzinfo)
             if arrival < opening:
                 arrival = opening
-                finish = arrival + timedelta(minutes=spot.visit_minutes)
+                finish = arrival + timedelta(minutes=self._visit_duration_minutes(spot))
             daily_closing = self._daily_end_at(arrival, request)
             if finish > closing or finish > daily_closing:
                 next_day = datetime.combine(
@@ -180,7 +181,7 @@ class ItineraryPlanner:
                         continue
                     travel_minutes, travel_minutes_by_mode = travel
                     arrival = current_time + timedelta(minutes=travel_minutes)
-                    finish = arrival + timedelta(minutes=spot.visit_minutes)
+                    finish = arrival + timedelta(minutes=self._visit_duration_minutes(spot))
                     opening = datetime.combine(
                         arrival.date(), spot.open_time, tzinfo=arrival.tzinfo
                     )
@@ -188,7 +189,7 @@ class ItineraryPlanner:
                         arrival.date(), spot.close_time, tzinfo=arrival.tzinfo
                     )
                     arrival = max(arrival, opening)
-                    finish = arrival + timedelta(minutes=spot.visit_minutes)
+                    finish = arrival + timedelta(minutes=self._visit_duration_minutes(spot))
                 if finish > closing or finish > self._daily_end_at(arrival, request):
                     excluded.append(self._excluded(spot, "終了時刻までに見学を完了できません"))
                     continue
@@ -340,7 +341,7 @@ class ItineraryPlanner:
         opening = datetime.combine(arrival.date(), spot.open_time, tzinfo=arrival.tzinfo)
         closing = datetime.combine(arrival.date(), spot.close_time, tzinfo=arrival.tzinfo)
         arrival = max(arrival, opening)
-        finish = arrival + timedelta(minutes=spot.visit_minutes)
+        finish = arrival + timedelta(minutes=self._visit_duration_minutes(spot))
         if (
             finish > closing
             or finish > request.end_at
@@ -485,6 +486,10 @@ class ItineraryPlanner:
             return max(spot.visit_minutes, cls._IZAKAYA_MEAL_MINUTES)
         return spot.visit_minutes
 
+    @classmethod
+    def _visit_duration_minutes(cls, spot: Spot) -> int:
+        return max(spot.visit_minutes, cls._MINIMUM_VISIT_MINUTES)
+
     @staticmethod
     def _is_substantial_meal(spot: Spot) -> bool:
         attributes = {value.casefold() for value in spot.categories | spot.meal_tags}
@@ -514,7 +519,7 @@ class ItineraryPlanner:
     @staticmethod
     def _meal_target(request: TripRequest, current_time: datetime) -> datetime | None:
         lunch = current_time.replace(hour=12, minute=30, second=0, microsecond=0)
-        dinner = current_time.replace(hour=17, minute=0, second=0, microsecond=0)
+        dinner = current_time.replace(hour=18, minute=0, second=0, microsecond=0)
         if current_time <= lunch and request.end_at >= lunch + timedelta(minutes=60):
             return lunch
         if current_time <= dinner and request.end_at >= dinner + timedelta(minutes=60):
@@ -523,7 +528,7 @@ class ItineraryPlanner:
 
     @staticmethod
     def _dinner_target(request: TripRequest, current_time: datetime) -> datetime | None:
-        dinner = current_time.replace(hour=17, minute=0, second=0, microsecond=0)
+        dinner = current_time.replace(hour=18, minute=0, second=0, microsecond=0)
         target = max(current_time, dinner)
         if target <= dinner + timedelta(hours=3) and request.end_at >= target + timedelta(
             minutes=60

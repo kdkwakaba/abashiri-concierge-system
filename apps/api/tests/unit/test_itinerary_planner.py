@@ -333,9 +333,24 @@ def test_planner_schedules_dinner_when_an_evening_window_is_available() -> None:
     assert any(
         item.spot.id == restaurant.id
         and item.kind == "meal"
-        and time(17, 0) <= item.start_at.time() <= time(20, 0)
+        and time(18, 0) <= item.start_at.time() <= time(20, 0)
         for item in itinerary.items
     )
+
+
+def test_planner_reserves_at_least_seventy_five_minutes_for_a_visit() -> None:
+    spot = list_spots()[0].model_copy(update={"visit_minutes": 30})
+    request = TripRequest(
+        message="観光したい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.CAR},
+    )
+
+    itinerary = ItineraryPlanner([spot]).plan(request)
+
+    visit = next(item for item in itinerary.items if item.kind == "visit")
+    assert visit.end_at - visit.start_at == timedelta(minutes=75)
 
 
 def test_planner_excludes_light_meals_for_dinner() -> None:

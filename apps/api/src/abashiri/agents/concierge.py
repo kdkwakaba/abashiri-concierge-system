@@ -13,6 +13,7 @@ class ExtractedConditions(BaseModel):
     interests: set[str] = Field(default_factory=set)
     avoided_meal_tags: set[str] = Field(default_factory=set)
     required_meal_tags: set[str] = Field(default_factory=set)
+    replace_meal_preferences: bool = False
     requested_meal_periods: set[MealPeriod] = Field(default_factory=set)
     start_hour: int | None = Field(default=None, ge=0, le=23)
     start_minute: int | None = Field(default=None, ge=0, le=59)
@@ -37,6 +38,7 @@ class _FoundryExtractedConditions(BaseModel):
     interests: list[str] = Field(default_factory=list)
     avoided_meal_tags: list[str] = Field(default_factory=list)
     required_meal_tags: list[str] = Field(default_factory=list)
+    replace_meal_preferences: bool = False
     requested_meal_periods: list[MealPeriod] = Field(default_factory=list)
     start_hour: int | None = Field(default=None, ge=0, le=23)
     start_minute: int | None = Field(default=None, ge=0, le=59)
@@ -89,10 +91,26 @@ class Concierge:
             ("歴史", "history"),
         )
         interests = {interest for keyword, interest in interest_keywords if keyword in message}
-        required_meal_tags = (
-            {"meat"}
-            if any(phrase in message for phrase in ("肉料理", "肉が食べ", "ステーキ", "焼肉"))
-            else set()
+        meal_preference_replaced = bool(
+            re.search(
+                r"(?:食事|ランチ|昼食|昼ご飯|夕食|晩ご飯|ディナー).{0,16}(?:変更|にして)", message
+            )
+        )
+        avoids_seafood = bool(
+            re.search(r"(?:海鮮|生もの).{0,12}(?:避け|苦手|以外|なし)", message)
+        )
+        wants_seafood = bool(
+            re.search(
+                r"(?:海鮮|寿司).{0,12}(?:食べ|希望|に変更|にして|が(?:いい|良い))", message
+            )
+        )
+        required_meal_tags = set()
+        if any(phrase in message for phrase in ("肉料理", "肉が食べ", "ステーキ", "焼肉")):
+            required_meal_tags.add("meat")
+        if wants_seafood:
+            required_meal_tags.add("seafood")
+        meal_preference_replaced = meal_preference_replaced or bool(
+            required_meal_tags and re.search(r"(?:変更|にして|にしたい|が(?:いい|良い))", message)
         )
         requested_meal_periods = {
             period
@@ -112,8 +130,18 @@ class Concierge:
         elif "住んで" in message or "地元" in message:
             profile = TravelerProfile.LOCAL
 
-        end_time_match = re.search(r"(\d{1,2})時(?:(\d{1,2})分|半)?(?:まで|頃|ごろ)", message)
-        start_time_match = re.search(r"(\d{1,2})時(?:(\d{1,2})分|半)?(?:から|より)", message)
+        end_time_match = re.search(
+            r"(\d{1,2})時(?:(\d{1,2})分|半)?(?:まで|頃|ごろ|に(?:戻|帰|到着)|終了)",
+            message,
+        ) or re.search(
+            r"(?:終了|帰着)(?:時刻)?(?:を|は)?\s*(\d{1,2})時(?:(\d{1,2})分|半)?", message
+        )
+        start_time_match = re.search(
+            r"(\d{1,2})時(?:(\d{1,2})分|半)?(?:から|より|に(?:開始|出発)|開始)",
+            message,
+        ) or re.search(
+            r"(?:開始|出発)(?:時刻)?(?:を|は)?\s*(\d{1,2})時(?:(\d{1,2})分|半)?", message
+        )
         month_match = re.search(r"(?<!\d)(1[0-2]|[1-9])月", message)
         stay_match = re.search(r"(\d+)泊(\d+)日|(?<!泊)(\d+)日間", message)
         budget_match = re.search(r"(\d{1,2}(?:,\d{3})*|\d+)円", message)
@@ -136,8 +164,9 @@ class Concierge:
             travel_modes=modes,
             profile=profile,
             interests=interests,
-            avoided_meal_tags={"seafood"} if "生もの" in message or "海鮮" in message else set(),
+            avoided_meal_tags={"seafood"} if avoids_seafood else set(),
             required_meal_tags=required_meal_tags,
+            replace_meal_preferences=meal_preference_replaced,
             requested_meal_periods=requested_meal_periods,
             start_hour=int(start_time_match.group(1)) if start_time_match else None,
             start_minute=(

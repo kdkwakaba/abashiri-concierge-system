@@ -94,6 +94,23 @@ def test_rule_extraction_reads_a_short_walking_preference() -> None:
     assert conditions.walking_load is WalkingLoad.SHORT
 
 
+def test_rule_extraction_reads_changed_start_and_return_times() -> None:
+    conditions = Concierge._extract_with_rules("出発を11時に変更して、19時に戻りたいです")
+
+    assert conditions.start_hour == 11
+    assert conditions.end_hour == 19
+
+
+def test_rule_extraction_distinguishes_requested_and_avoided_seafood() -> None:
+    requested = Concierge._extract_with_rules("食事を海鮮に変更してください")
+    avoided = Concierge._extract_with_rules("海鮮は避けてください")
+
+    assert requested.required_meal_tags == {"seafood"}
+    assert requested.avoided_meal_tags == set()
+    assert requested.replace_meal_preferences
+    assert avoided.avoided_meal_tags == {"seafood"}
+
+
 def test_extract_raises_when_configured_foundry_call_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     def fail_run_structured(**_: object) -> None:
         raise OSError("network unavailable")

@@ -63,6 +63,31 @@ def test_food_replan_makes_meat_a_required_meal_constraint() -> None:
         assert all("meat" in item.spot.meal_tags for item in meals)
 
 
+def test_replan_replaces_previous_meal_preferences_on_a_follow_up_request() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="食事を楽しみたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"food"},
+    )
+    first = service.replan(
+        ReplanRequest(request=request, update_message="海鮮は避けてください")
+    )
+
+    result = service.replan(
+        ReplanRequest(
+            request=first.request,
+            previous_itinerary=first.itinerary,
+            update_message="食事を海鮮に変更してください",
+        )
+    )
+
+    assert result.request.avoided_meal_tags == set()
+    assert result.request.required_meal_tags == {"seafood"}
+
+
 def test_replan_applies_freeform_budget_and_return_time_conditions() -> None:
     request = TripRequest(
         message="景色を見たい",
@@ -82,6 +107,49 @@ def test_replan_applies_freeform_budget_and_return_time_conditions() -> None:
     assert result.request.budget_yen == 8000
     assert result.request.end_at == datetime(2026, 8, 6, 16, 30)
     assert result.request.travel_modes == {TravelMode.TRANSIT}
+
+
+def test_replan_applies_changed_departure_and_return_times() -> None:
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"view"},
+    )
+
+    result = TripService().replan(
+        ReplanRequest(request=request, update_message="出発を11時に変更して、19時に戻りたいです")
+    )
+
+    assert result.request.start_at == datetime(2026, 8, 6, 11, 0)
+    assert result.request.end_at == datetime(2026, 8, 6, 19, 0)
+    assert result.itinerary.items[0].start_at >= result.request.start_at
+
+
+def test_replan_applies_multiple_updates_from_the_previous_result() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"view"},
+    )
+    first = service.replan(
+        ReplanRequest(request=request, update_message="出発を11時に変更してください")
+    )
+
+    result = service.replan(
+        ReplanRequest(
+            request=first.request,
+            previous_itinerary=first.itinerary,
+            update_message="19時に戻りたいです",
+        )
+    )
+
+    assert result.request.start_at == datetime(2026, 8, 6, 11, 0)
+    assert result.request.end_at == datetime(2026, 8, 6, 19, 0)
 
 
 def test_replan_adds_an_explicit_dinner_request_to_the_planning_message() -> None:

@@ -30,10 +30,11 @@ class Replanner:
         request = self._apply_extracted_conditions(
             replan_request.request, replan_request.update_message, extracted
         )
-        avoid_tags = set(replan_request.request.avoided_meal_tags)
-        avoid_tags.update(extracted.avoided_meal_tags)
-        required_tags = set(replan_request.request.required_meal_tags)
-        required_tags.update(extracted.required_meal_tags)
+        avoid_tags = set(extracted.avoided_meal_tags)
+        required_tags = set(extracted.required_meal_tags)
+        if not extracted.replace_meal_preferences:
+            avoid_tags.update(replan_request.request.avoided_meal_tags)
+            required_tags.update(replan_request.request.required_meal_tags)
         prefer_indoor = False
         for recommendation in recommendations:
             avoid_tags.update(recommendation.avoided_meal_tags)
@@ -56,7 +57,11 @@ class Replanner:
                 "preferred_spot_id": preferred_spot_id,
             }
         )
-        preserved_spot_ids = {item.spot.id for item in old_plan.items if item.kind == "visit"}
+        preserved_spot_ids = (
+            set()
+            if preferred_spot_id
+            else {item.spot.id for item in old_plan.items if item.kind == "visit"}
+        )
         reviewed_plan = self._review_coordinator.plan(
             request, preferred_spot_id, preserved_spot_ids
         )
