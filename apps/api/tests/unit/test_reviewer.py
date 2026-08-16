@@ -40,6 +40,36 @@ def test_reviewer_rejects_a_seafood_meal_when_meat_is_required() -> None:
     assert any(issue.type.value == "meal_preference" for issue in review.issues)
 
 
+def test_reviewer_rejects_a_meal_that_does_not_match_the_requested_dish() -> None:
+    restaurant = Spot(
+        id="jingisukan-restaurant",
+        name="ジンギスカン牧場",
+        description="ラム肉を楽しめる食堂です。",
+        categories={"food"},
+        open_time=time(11, 0),
+        close_time=time(21, 0),
+        visit_minutes=60,
+        price_yen=1200,
+        meal_tags={"meat"},
+        source=Source(
+            name="test", url="https://example.test", retrieved_at=datetime(2026, 8, 1)
+        ),
+    )
+    request = TripRequest(
+        message="ラーメンを食べたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        requested_meal_terms={"ラーメン"},
+    )
+    itinerary = ItineraryPlanner([restaurant]).plan(
+        request.model_copy(update={"requested_meal_terms": set()})
+    )
+
+    review = ItineraryReviewer().review(itinerary, request)
+
+    assert any(issue.type.value == "meal_preference" for issue in review.issues)
+
+
 def test_review_coordinator_returns_a_safe_meal_alternative_when_exact_match_is_unavailable(
 ) -> None:
     seafood_restaurant = Spot(

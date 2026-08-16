@@ -32,9 +32,11 @@ class Replanner:
         )
         avoid_tags = set(extracted.avoided_meal_tags)
         required_tags = set(extracted.required_meal_tags)
+        requested_terms = set(extracted.requested_meal_terms)
         if not extracted.replace_meal_preferences:
             avoid_tags.update(replan_request.request.avoided_meal_tags)
             required_tags.update(replan_request.request.required_meal_tags)
+            requested_terms.update(replan_request.request.requested_meal_terms)
         prefer_indoor = False
         for recommendation in recommendations:
             avoid_tags.update(recommendation.avoided_meal_tags)
@@ -51,6 +53,7 @@ class Replanner:
             update={
                 "avoided_meal_tags": avoid_tags,
                 "required_meal_tags": required_tags,
+                "requested_meal_terms": requested_terms,
                 "requested_meal_periods": (
                     extracted.requested_meal_periods
                     if extracted.replace_meal_preferences

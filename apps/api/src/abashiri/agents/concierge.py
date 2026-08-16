@@ -1,9 +1,10 @@
 import re
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from abashiri.agents.framework import AgentFrameworkRunner
 from abashiri.agents.instruction_loader import load_instruction
+from abashiri.domain.meal_preferences import extract_meal_terms, normalize_meal_terms
 from abashiri.domain.models import MealPeriod, TravelerProfile, TravelMode, WalkingLoad
 
 
@@ -13,6 +14,7 @@ class ExtractedConditions(BaseModel):
     interests: set[str] = Field(default_factory=set)
     avoided_meal_tags: set[str] = Field(default_factory=set)
     required_meal_tags: set[str] = Field(default_factory=set)
+    requested_meal_terms: set[str] = Field(default_factory=set)
     replace_meal_preferences: bool = False
     requested_meal_periods: set[MealPeriod] = Field(default_factory=set)
     start_hour: int | None = Field(default=None, ge=0, le=23)
@@ -29,6 +31,11 @@ class ExtractedConditions(BaseModel):
     adult_age_range: str | None = None
     child_age_range: str | None = None
 
+    @field_validator("requested_meal_terms")
+    @classmethod
+    def normalize_requested_meal_terms(cls, terms: set[str]) -> set[str]:
+        return normalize_meal_terms(terms)
+
 
 class _FoundryExtractedConditions(BaseModel):
     """Foundry structured-output shape; lists avoid unsupported JSON Schema uniqueItems."""
@@ -38,6 +45,7 @@ class _FoundryExtractedConditions(BaseModel):
     interests: list[str] = Field(default_factory=list)
     avoided_meal_tags: list[str] = Field(default_factory=list)
     required_meal_tags: list[str] = Field(default_factory=list)
+    requested_meal_terms: list[str] = Field(default_factory=list)
     replace_meal_preferences: bool = False
     requested_meal_periods: list[MealPeriod] = Field(default_factory=list)
     start_hour: int | None = Field(default=None, ge=0, le=23)
@@ -110,8 +118,10 @@ class Concierge:
             required_meal_tags.add("meat")
         if wants_seafood:
             required_meal_tags.add("seafood")
+        requested_meal_terms = extract_meal_terms(message)
         meal_preference_replaced = meal_preference_replaced or bool(
-            required_meal_tags and re.search(r"(?:変更|にして|にしたい|が(?:いい|良い))", message)
+            (required_meal_tags or requested_meal_terms)
+            and re.search(r"(?:変更|にして|にしたい|が(?:いい|良い)|食べたい)", message)
         )
         requested_meal_periods = {
             period
@@ -170,6 +180,7 @@ class Concierge:
             interests=interests,
             avoided_meal_tags={"seafood"} if avoids_seafood else set(),
             required_meal_tags=required_meal_tags,
+            requested_meal_terms=requested_meal_terms,
             replace_meal_preferences=meal_preference_replaced,
             requested_meal_periods=requested_meal_periods,
             start_hour=int(start_time_match.group(1)) if start_time_match else None,

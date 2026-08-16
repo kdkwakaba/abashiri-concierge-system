@@ -65,6 +65,8 @@ class ReviewCoordinator:
         preserved_spot_ids: set[str] | None,
         strict_review: PlanReview,
     ) -> ReviewedPlan | None:
+        if request.requested_meal_terms:
+            return None
         if any(
             issue.type is not ReviewIssueType.MEAL_PREFERENCE
             and not (issue.type is ReviewIssueType.TIME_WINDOW and issue.spot_id is None)

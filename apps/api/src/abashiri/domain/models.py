@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_serializer, field_validator, model_validator
 
+from abashiri.domain.meal_preferences import normalize_meal_terms
+
 
 class TravelMode(StrEnum):
     WALK = "walk"
@@ -116,12 +118,18 @@ class TripRequest(BaseModel):
     visited_spot_ids: set[str] = Field(default_factory=set)
     avoided_meal_tags: set[str] = Field(default_factory=set)
     required_meal_tags: set[str] = Field(default_factory=set)
+    requested_meal_terms: set[str] = Field(default_factory=set)
     requested_meal_periods: set[MealPeriod] = Field(default_factory=set)
     interests: set[str] = Field(default_factory=set)
     walking_load: WalkingLoad = WalkingLoad.STANDARD
     prefer_indoor: bool = False
     preferred_spot_id: str | None = None
     recommendation_seed: int = Field(default_factory=lambda: secrets.randbits(63))
+
+    @field_validator("requested_meal_terms")
+    @classmethod
+    def normalize_requested_meal_terms(cls, terms: set[str]) -> set[str]:
+        return normalize_meal_terms(terms)
 
     @field_validator("end_at")
     @classmethod

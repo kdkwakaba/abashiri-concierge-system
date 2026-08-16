@@ -175,6 +175,70 @@ def test_planner_varies_equally_suitable_meal_candidates_by_recommendation_seed(
     assert selected_meals == {"restaurant-0", "restaurant-1"}
 
 
+def test_planner_selects_only_the_requested_dish() -> None:
+    base_spot = list_spots()[0]
+    ramen_restaurant = base_spot.model_copy(
+        update={
+            "id": "ramen-restaurant",
+            "name": "網走ラーメン店",
+            "description": "地元食材を使ったラーメンを提供します。",
+            "categories": {"food"},
+            "meal_tags": {"ramen"},
+            "open_time": time(11, 0),
+            "close_time": time(15, 0),
+            "visit_minutes": 60,
+        }
+    )
+    jingisukan_restaurant = ramen_restaurant.model_copy(
+        update={
+            "id": "jingisukan-restaurant",
+            "name": "網走ジンギスカン店",
+            "description": "ラム肉のジンギスカンを提供します。",
+            "meal_tags": {"meat"},
+        }
+    )
+    request = TripRequest(
+        message="ランチはラーメンにしたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 14, 0),
+        travel_modes={TravelMode.CAR},
+        requested_meal_terms={"ラーメン"},
+    )
+
+    itinerary = ItineraryPlanner([ramen_restaurant, jingisukan_restaurant]).plan(request)
+
+    meals = [item for item in itinerary.items if item.kind == "meal"]
+    assert [meal.spot.id for meal in meals] == ["ramen-restaurant"]
+
+
+def test_planner_matches_a_dish_name_variant() -> None:
+    base_spot = list_spots()[0]
+    sushi_restaurant = base_spot.model_copy(
+        update={
+            "id": "sushi-restaurant",
+            "name": "網走鮨店",
+            "description": "地元の魚介を使った握りを提供します。",
+            "categories": {"food"},
+            "meal_tags": {"seafood"},
+            "open_time": time(11, 0),
+            "close_time": time(15, 0),
+            "visit_minutes": 60,
+        }
+    )
+    request = TripRequest(
+        message="ランチはお寿司にしたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 14, 0),
+        travel_modes={TravelMode.CAR},
+        requested_meal_terms={"お寿司"},
+    )
+
+    itinerary = ItineraryPlanner([sushi_restaurant]).plan(request)
+
+    assert request.requested_meal_terms == {"寿司"}
+    assert [item.spot.id for item in itinerary.items if item.kind == "meal"] == ["sushi-restaurant"]
+
+
 def test_planner_includes_the_selected_replacement_candidate() -> None:
     spot = list_spots()[0]
     spots = [spot.model_copy(update={"id": f"alternative-{index}"}) for index in range(4)]

@@ -3,6 +3,7 @@ from datetime import datetime, time, timedelta
 from math import asin, ceil, cos, radians, sin, sqrt
 from random import Random
 
+from abashiri.domain.meal_preferences import matches_meal_terms
 from abashiri.domain.models import (
     ExcludedCandidate,
     Itinerary,
@@ -393,6 +394,10 @@ class ItineraryPlanner:
                 if not any(candidate.spot_id == spot.id for candidate in excluded):
                     excluded.append(self._excluded(spot, "希望する食事内容に合いません"))
                 continue
+            if not self._matches_requested_meal_terms(spot, request.requested_meal_terms):
+                if not any(candidate.spot_id == spot.id for candidate in excluded):
+                    excluded.append(self._excluded(spot, "希望する料理を提供していません"))
+                continue
             travel = self._travel(current_spot, spot, request.travel_modes, current_time)
             if travel is None:
                 if not any(candidate.spot_id == spot.id for candidate in excluded):
@@ -508,6 +513,10 @@ class ItineraryPlanner:
         return not any(
             keyword in attributes or keyword in description for keyword in light_meal_keywords
         )
+
+    @staticmethod
+    def _matches_requested_meal_terms(spot: Spot, terms: set[str]) -> bool:
+        return matches_meal_terms(spot.name, spot.description, spot.meal_tags, terms)
 
     @staticmethod
     def _normalize_spot_text(value: str) -> str:

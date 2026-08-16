@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from abashiri.domain.meal_preferences import matches_meal_terms
 from abashiri.domain.models import (
     Itinerary,
     MealPeriod,
@@ -82,6 +83,16 @@ class ItineraryReviewer:
                     message="希望する食事内容に合う店舗を確保できませんでした",
                 )
             )
+        if request.requested_meal_terms and not any(
+            ItineraryReviewer._matches_requested_meal_terms(meal.spot, request.requested_meal_terms)
+            for meal in real_meals
+        ):
+            issues.append(
+                ReviewIssue(
+                    type=ReviewIssueType.MEAL_PREFERENCE,
+                    message="希望する料理を提供する店舗を確保できませんでした",
+                )
+            )
         if request.requested_meal_periods and not real_meals:
             issues.append(
                 ReviewIssue(
@@ -116,3 +127,8 @@ class ItineraryReviewer:
                         spot_id=meal.spot.id,
                     )
                 )
+
+
+    @staticmethod
+    def _matches_requested_meal_terms(spot: Spot, terms: set[str]) -> bool:
+        return matches_meal_terms(spot.name, spot.description, spot.meal_tags, terms)

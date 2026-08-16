@@ -111,6 +111,19 @@ def test_rule_extraction_distinguishes_requested_and_avoided_seafood() -> None:
     assert avoided.avoided_meal_tags == {"seafood"}
 
 
+def test_rule_extraction_reads_a_specific_dish_preference() -> None:
+    conditions = Concierge._extract_with_rules("ランチをラーメンに変更してください")
+
+    assert conditions.requested_meal_terms == {"ラーメン"}
+    assert conditions.replace_meal_preferences
+
+
+def test_rule_extraction_normalizes_dish_name_variants() -> None:
+    conditions = Concierge._extract_with_rules("ランチはお寿司がいいです")
+
+    assert conditions.requested_meal_terms == {"寿司"}
+
+
 @pytest.mark.parametrize(
     ("message", "period"),
     [
