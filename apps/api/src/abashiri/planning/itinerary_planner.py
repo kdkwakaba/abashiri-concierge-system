@@ -490,7 +490,9 @@ class ItineraryPlanner:
         attributes = {value.casefold() for value in spot.categories | spot.meal_tags}
         description = f"{spot.name} {spot.description}".casefold()
         light_meal_keywords = ("軽食", "パン", "ベーカリー", "bakery", "cafe", "カフェ")
-        return not any(keyword in attributes or keyword in description for keyword in light_meal_keywords)
+        return not any(
+            keyword in attributes or keyword in description for keyword in light_meal_keywords
+        )
 
     @staticmethod
     def _normalize_spot_text(value: str) -> str:

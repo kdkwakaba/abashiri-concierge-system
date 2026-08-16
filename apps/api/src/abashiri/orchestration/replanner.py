@@ -79,7 +79,9 @@ class Replanner:
             missing_information=(
                 []
                 if new_plan is not None
-                else ["指定条件をすべて満たす旅程は見つからなかったため、直前の旅程を表示しています"]
+                else [
+                    "指定条件をすべて満たす旅程は見つからなかったため、直前の旅程を表示しています"
+                ]
             ),
             review=reviewed_plan.review,
         )
