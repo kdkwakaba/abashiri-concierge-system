@@ -64,11 +64,7 @@ class Replanner:
                 "preferred_spot_id": preferred_spot_id,
             }
         )
-        preserved_spot_ids = (
-            set()
-            if preferred_spot_id
-            else {item.spot.id for item in old_plan.items if item.kind == "visit"}
-        )
+        preserved_spot_ids = {item.spot.id for item in old_plan.items if item.kind == "visit"}
         reviewed_plan = self._review_coordinator.plan(
             request, preferred_spot_id, preserved_spot_ids
         )

@@ -221,6 +221,65 @@ def test_replan_compares_against_the_previously_shown_itinerary() -> None:
     assert result.diff.removed_spot_ids == sorted(previous_ids - current_ids)
 
 
+def test_replan_with_a_selected_alternative_keeps_other_existing_visits() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 9, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"view"},
+        recommendation_seed=1,
+    )
+    previous_itinerary = service._planner.plan(request)
+    replacement = previous_itinerary.alternatives[0]
+
+    result = service.replan(
+        ReplanRequest(
+            request=request,
+            update_message="この候補に入れ替えてください",
+            replacement_spot_id=replacement.spot.id,
+            previous_itinerary=previous_itinerary,
+        )
+    )
+
+    previous_visit_ids = {
+        item.spot.id for item in previous_itinerary.items if item.kind == "visit"
+    }
+    current_visit_ids = {item.spot.id for item in result.itinerary.items if item.kind == "visit"}
+    assert replacement.spot.id in current_visit_ids
+    assert previous_visit_ids & current_visit_ids
+
+
+def test_replan_with_a_named_spot_keeps_other_existing_visits() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 9, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"view"},
+        recommendation_seed=1,
+    )
+    previous_itinerary = service._planner.plan(request)
+    replacement = previous_itinerary.alternatives[0]
+
+    result = service.replan(
+        ReplanRequest(
+            request=request,
+            update_message=f"{replacement.spot.name}に行きたいです",
+            previous_itinerary=previous_itinerary,
+        )
+    )
+
+    previous_visit_ids = {
+        item.spot.id for item in previous_itinerary.items if item.kind == "visit"
+    }
+    current_visit_ids = {item.spot.id for item in result.itinerary.items if item.kind == "visit"}
+    assert replacement.spot.id in current_visit_ids
+    assert previous_visit_ids & current_visit_ids
+
+
 def test_replan_keeps_the_existing_seed_for_partial_changes() -> None:
     service = TripService()
     request = TripRequest(
