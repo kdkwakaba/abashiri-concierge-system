@@ -42,7 +42,9 @@ class Replanner:
         if prefer_indoor:
             interests.add("indoor")
         preferred_spot_id = (
-            replan_request.replacement_spot_id or replan_request.request.preferred_spot_id
+            replan_request.replacement_spot_id
+            or self._planner.find_spot_id_in_message(replan_request.update_message)
+            or replan_request.request.preferred_spot_id
         )
         request = request.model_copy(
             update={
@@ -63,18 +65,21 @@ class Replanner:
             issues = self._validator.validate(new_plan, request)
             if issues:
                 raise ValueError("; ".join(issues))
+        itinerary = new_plan or old_plan
         old_ids = {item.spot.id for item in old_plan.items}
-        new_ids = {item.spot.id for item in new_plan.items} if new_plan is not None else set()
+        new_ids = {item.spot.id for item in itinerary.items}
         return ReplanResponse(
             request=request,
-            itinerary=new_plan,
+            itinerary=itinerary,
             diff=ReplanningDiff(
                 added_spot_ids=sorted(new_ids - old_ids),
                 removed_spot_ids=sorted(old_ids - new_ids),
                 agent_recommendations=recommendations,
             ),
             missing_information=(
-                [] if new_plan is not None else ["指定条件をすべて満たす旅程は見つかりませんでした"]
+                []
+                if new_plan is not None
+                else ["指定条件をすべて満たす旅程は見つからなかったため、直前の旅程を表示しています"]
             ),
             review=reviewed_plan.review,
         )

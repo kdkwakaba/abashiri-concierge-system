@@ -338,6 +338,43 @@ def test_planner_schedules_dinner_when_an_evening_window_is_available() -> None:
     )
 
 
+def test_planner_excludes_light_meals_for_dinner() -> None:
+    base_spot = list_spots()[0]
+    bakery = base_spot.model_copy(
+        update={
+            "id": "bakery",
+            "name": "港のパン屋",
+            "description": "軽食とパンを提供するベーカリーです。",
+            "categories": {"food"},
+            "open_time": time(16, 0),
+            "close_time": time(21, 0),
+            "visit_minutes": 30,
+        }
+    )
+    restaurant = bakery.model_copy(
+        update={
+            "id": "restaurant",
+            "name": "網走食堂",
+            "description": "地元料理を提供する食堂です。",
+            "visit_minutes": 60,
+        }
+    )
+    request = TripRequest(
+        message="晩ご飯を食べたい",
+        start_at=datetime(2026, 8, 6, 16, 30),
+        end_at=datetime(2026, 8, 6, 20, 30),
+        travel_modes={TravelMode.CAR},
+    )
+
+    itinerary = ItineraryPlanner([bakery, restaurant]).plan(request)
+
+    dinner_meals = [
+        item for item in itinerary.items if item.kind == "meal" and item.start_at.hour >= 17
+    ]
+    assert dinner_meals
+    assert all(item.spot.id == restaurant.id for item in dinner_meals)
+
+
 def test_planner_reserves_ninety_minutes_for_an_izakaya_dinner() -> None:
     izakaya = list_spots()[0].model_copy(
         update={

@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, time, timedelta
 from math import asin, ceil, cos, radians, sin, sqrt
 from random import Random
@@ -28,6 +29,15 @@ class ItineraryPlanner:
     ) -> None:
         self._spots = spots
         self._transit_timetable = transit_timetable
+
+    def find_spot_id_in_message(self, message: str) -> str | None:
+        normalized_message = self._normalize_spot_text(message)
+        matches = [
+            spot
+            for spot in self._spots
+            if self._normalize_spot_text(spot.name) in normalized_message
+        ]
+        return max(matches, key=lambda spot: len(spot.name)).id if matches else None
 
     def plan(
         self,
@@ -113,6 +123,8 @@ class ItineraryPlanner:
                     excluded,
                     current_spot,
                     randomizer,
+                    preferred_spot_id,
+                    require_substantial_meal=meal_target.hour >= 15,
                 )
                 meal_item = meal_item or self._estimated_meal(
                     request, current_time, meal_target, allow_constrained_estimated_meal
@@ -220,6 +232,8 @@ class ItineraryPlanner:
                 excluded,
                 current_spot,
                 randomizer,
+                preferred_spot_id,
+                require_substantial_meal=meal_target.hour >= 15,
             )
             meal_item = meal_item or self._estimated_meal(
                 request, current_time, meal_target, allow_constrained_estimated_meal
@@ -255,6 +269,8 @@ class ItineraryPlanner:
                 excluded,
                 current_spot,
                 randomizer,
+                preferred_spot_id,
+                require_substantial_meal=True,
             )
             dinner_item = dinner_item or self._estimated_meal(
                 request, current_time, dinner_target, allow_constrained_estimated_meal
@@ -358,10 +374,17 @@ class ItineraryPlanner:
         excluded: list[ExcludedCandidate],
         current_spot: Spot | None,
         randomizer: Random,
+        preferred_spot_id: str | None = None,
+        require_substantial_meal: bool = False,
     ) -> ItineraryItem | None:
         shuffled_candidates = candidates.copy()
         randomizer.shuffle(shuffled_candidates)
+        shuffled_candidates.sort(key=lambda spot: spot.id == preferred_spot_id, reverse=True)
         for spot in shuffled_candidates:
+            if require_substantial_meal and not self._is_substantial_meal(spot):
+                if not any(candidate.spot_id == spot.id for candidate in excluded):
+                    excluded.append(self._excluded(spot, "夕食向けの食事を提供していません"))
+                continue
             if spot.meal_tags & request.avoided_meal_tags:
                 continue
             if not request.required_meal_tags <= spot.meal_tags:
@@ -461,6 +484,17 @@ class ItineraryPlanner:
         if "居酒屋" in description or "izakaya" in description or "izakaya" in attributes:
             return max(spot.visit_minutes, cls._IZAKAYA_MEAL_MINUTES)
         return spot.visit_minutes
+
+    @staticmethod
+    def _is_substantial_meal(spot: Spot) -> bool:
+        attributes = {value.casefold() for value in spot.categories | spot.meal_tags}
+        description = f"{spot.name} {spot.description}".casefold()
+        light_meal_keywords = ("軽食", "パン", "ベーカリー", "bakery", "cafe", "カフェ")
+        return not any(keyword in attributes or keyword in description for keyword in light_meal_keywords)
+
+    @staticmethod
+    def _normalize_spot_text(value: str) -> str:
+        return re.sub(r"[\s　]+", "", value).casefold()
 
     @staticmethod
     def _party_size(request: TripRequest) -> int:

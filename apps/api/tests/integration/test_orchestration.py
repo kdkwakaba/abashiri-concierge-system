@@ -1,6 +1,7 @@
 from datetime import datetime
 
-from abashiri.domain.models import ReplanRequest, TravelMode, TripRequest, WalkingLoad
+from abashiri.domain.models import PlanReview, ReplanRequest, TravelMode, TripRequest, WalkingLoad
+from abashiri.orchestration.review_coordinator import ReviewedPlan
 from abashiri.services.trip_service import TripService
 
 
@@ -54,8 +55,8 @@ def test_food_replan_makes_meat_a_required_meal_constraint() -> None:
 
     assert result.request.required_meal_tags == {"meat"}
     assert result.request.requested_meal_periods
-    if result.itinerary is None:
-        assert any(issue.type.value == "meal_preference" for issue in result.review.issues)
+    if result.missing_information:
+        assert "直前の旅程を表示しています" in result.missing_information[0]
     else:
         meals = [item for item in result.itinerary.items if item.kind == "meal"]
         assert meals
@@ -151,6 +152,57 @@ def test_replan_keeps_the_existing_seed_for_partial_changes() -> None:
     assert {
         item.spot.id for item in result.itinerary.items if item.kind == "visit"
     } == {item.spot.id for item in previous_itinerary.items if item.kind == "visit"}
+
+
+def test_replan_resolves_a_requested_spot_name() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"view"},
+    )
+
+    result = service.replan(
+        ReplanRequest(request=request, update_message="道の駅 流氷街道網走に行きたいです")
+    )
+
+    assert result.request.preferred_spot_id == "ryuhyo-kaido"
+    assert "ryuhyo-kaido" in {item.spot.id for item in result.itinerary.items}
+
+
+def test_replan_keeps_the_previous_itinerary_when_updated_conditions_are_infeasible() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"view"},
+    )
+    previous_itinerary = service._planner.plan(request)
+    service._replanner._review_coordinator = _InfeasibleReviewCoordinator()
+
+    result = service.replan(
+        ReplanRequest(
+            request=request,
+            update_message="条件を変更してください",
+            previous_itinerary=previous_itinerary,
+        )
+    )
+
+    assert result.itinerary == previous_itinerary
+    assert result.diff.added_spot_ids == []
+    assert result.diff.removed_spot_ids == []
+    assert result.missing_information == [
+        "指定条件をすべて満たす旅程は見つからなかったため、直前の旅程を表示しています"
+    ]
+
+
+class _InfeasibleReviewCoordinator:
+    def plan(self, *args: object, **kwargs: object) -> ReviewedPlan:
+        return ReviewedPlan(itinerary=None, review=PlanReview())
 
 
 def test_replan_moves_a_past_month_to_the_next_year_and_excludes_seasonal_spots() -> None:
