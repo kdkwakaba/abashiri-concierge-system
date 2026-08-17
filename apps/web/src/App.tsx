@@ -2,6 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
+import {
+  ABASHIRI_TRIVIA,
+  CONVERSATION_STREAM_URL,
+  DEFAULT_TRAVEL_MODES,
+  DEFAULT_WALKING_LOAD,
+  EXAMPLE_TRIP_REQUEST,
+  INTEREST_OPTIONS,
+  TRAVEL_MODE_OPTIONS,
+  TRIVIA_REFRESH_INTERVAL_MS,
+} from "./app-content";
 
 type Source = { name: string; url: string; retrieved_at: string };
 type Spot = { id: string; name: string; description: string; source: Source };
@@ -39,74 +49,6 @@ type Plan = {
   };
 };
 
-const example = "網走駅から出発します。16時半までに戻りたいです。車は使わず、海が見える場所と地元らしい食事を楽しみたいです。";
-const apiBaseUrl = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
-const apiUrl = `${apiBaseUrl}/api/conversations/stream`;
-const travelModeOptions = [
-  { value: "walk", label: "徒歩" },
-  { value: "transit", label: "公共交通" },
-  { value: "taxi", label: "タクシー" },
-  { value: "car", label: "車" },
-] as const;
-const interestOptions = [
-  { value: "view", label: "景色" },
-  { value: "culture", label: "文化" },
-  { value: "food", label: "グルメ" },
-  { value: "unique experiences", label: "体験" },
-  { value: "shopping", label: "買い物" },
-] as const;
-const ABASHIRI_TRIVIA = [
-  "網走はオホーツク海に面し、冬には流氷が海岸近くまで訪れます。",
-  "網走湖は四季で表情が変わり、冬にはワカサギ釣りでも親しまれます。",
-  "オホーツク流氷館では、本物の流氷に触れられる体感展示があります。",
-  "天都山からは網走湖、能取湖、オホーツク海を一望できます。",
-  "博物館網走監獄は、歴史的な建物を移築・復原して公開する野外博物館です。",
-  "モヨロ貝塚は、オホーツク文化を今に伝える国指定史跡です。",
-  "能取岬は草原と断崖、灯台、水平線が広がる景勝地です。",
-  "網走港は、流氷観光船おーろらの発着地として知られています。",
-  "メルヘンの丘は、畑と木々がつくる農村風景の撮影地です。",
-  "濤沸湖はラムサール条約湿地に登録されています。",
-  "網走市立郷土博物館は、北海道でも特に古い博物館建築の一つです。",
-  "北海道立北方民族博物館では、北方地域の暮らしと文化を紹介しています。",
-  "網走市立美術館では、地域ゆかりの作品や企画展を楽しめます。",
-  "道の駅 流氷街道網走は、港の景色と地元の品を楽しめる場所です。",
-  "網走神社は市街地散策の途中に立ち寄りやすい歴史ある神社です。",
-  "網走は冬の流氷だけでなく、夏の花畑や湖畔の風景も魅力です。",
-  "フラワーガーデン はな・てんとは、天都山の山麓に広がる花畑です。",
-  "網走の流氷は、主にロシア沿岸のアムール川周辺から流れてきます。",
-  "流氷が見られる時期や接岸状況は、年ごとの海況で変わります。",
-  "オホーツク海は、日本で流氷を観察できる代表的な海域です。",
-  "網走周辺では、海、湖、湿地、丘陵と多様な景観を一日で巡れます。",
-  "冬の網走では、防寒に加えて滑りにくい靴を用意すると歩きやすくなります。",
-  "能取湖は秋のサンゴ草でも知られ、季節ごとに異なる景色が見られます。",
-  "網走湖畔は、朝夕の光で湖面の色合いが変わります。",
-  "網走には、先史時代から近代まで多層的な歴史を学べる施設があります。",
-  "オホーツク文化は、海と深く結びついた北方の文化として知られています。",
-  "網走監獄の歴史は、北海道開拓の歩みを知る手がかりの一つです。",
-  "網走の海辺では、風が強い日ほど体感温度が下がりやすくなります。",
-  "天都山の展望は、空気が澄む季節に遠くの山並みまで見渡せます。",
-  "網走の海鮮は、季節によって楽しめる魚介が変わります。",
-  "流氷観光船は、運航可否が天候や流氷の状況に左右されます。",
-  "網走駅は、市街地と周辺観光を結ぶ旅の起点として便利です。",
-  "網走では、屋内施設と海辺の景観を組み合わせると天候に対応しやすくなります。",
-  "濤沸湖では、渡り鳥をはじめとする野鳥観察が楽しまれています。",
-  "網走の夏は、朝夕に羽織りが必要になる日もあります。",
-  "海沿いの景観地では、霧で見通しが変わることがあります。",
-  "オホーツク流氷館の展望スペースからは、天都山周辺の眺めを楽しめます。",
-  "網走港周辺は、港町らしい景色を短時間でも楽しみやすいエリアです。",
-  "メルヘンの丘は、日没前後に柔らかな光が差すことがあります。",
-  "網走市内の博物館は、雨や強風の日の観光先としても選びやすいです。",
-  "網走の地名や文化には、アイヌ語に由来するものが数多くあります。",
-  "冬のオホーツク海では、流氷の動きが風向きと海流の影響を受けます。",
-  "網走湖は、網走川を通じてオホーツク海へつながっています。",
-  "網走の観光では、出発前に施設の営業時間と運行情報を確かめるのが安心です。",
-  "春から秋にかけては、網走周辺の湿地や湖畔で多様な草花を観察できます。",
-  "網走の秋は、湖や丘の景色に落ち着いた色合いが加わります。",
-  "冬の屋外観光では、手袋と首元を覆う防寒具があると快適です。",
-  "網走の海と湖は近い距離にあり、同じ日に異なる水辺の景色を楽しめます。",
-  "網走では、景観地の移動時間が天候や道路状況で変わることがあります。",
-  "旅程に余白をつくると、網走らしい空や海の変化をゆっくり味わえます。",
-] as const;
 
 function randomTrivia() {
   return ABASHIRI_TRIVIA[Math.floor(Math.random() * ABASHIRI_TRIVIA.length)];
@@ -202,9 +144,9 @@ export function App() {
   const [adultCount, setAdultCount] = useState(1);
   const [childCount, setChildCount] = useState(0);
   const [budgetYen, setBudgetYen] = useState("");
-  const [travelModes, setTravelModes] = useState<string[]>(["walk", "transit"]);
+  const [travelModes, setTravelModes] = useState<string[]>(DEFAULT_TRAVEL_MODES);
   const [interests, setInterests] = useState<string[]>([]);
-  const [walkingLoad, setWalkingLoad] = useState("standard");
+  const [walkingLoad, setWalkingLoad] = useState(DEFAULT_WALKING_LOAD);
   const [preferIndoor, setPreferIndoor] = useState(false);
   const [progress, setProgress] = useState<string[]>([]);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -238,7 +180,7 @@ export function App() {
   useEffect(() => {
     if (!loading) return;
     setTrivia(randomTrivia());
-    const timer = window.setInterval(() => setTrivia(randomTrivia()), 10_000);
+    const timer = window.setInterval(() => setTrivia(randomTrivia()), TRIVIA_REFRESH_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [loading]);
 
@@ -262,7 +204,7 @@ export function App() {
     setReplanMessage("");
     setReplacementSpotId(null);
     try {
-      const response = await fetch(apiUrl, {
+      const response = await fetch(CONVERSATION_STREAM_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -301,7 +243,7 @@ export function App() {
     setError(null);
     setProgress(["新しいご希望を受け取りました。"]);
     try {
-      const response = await fetch(apiUrl.replace("/stream", "/replan"), {
+      const response = await fetch(CONVERSATION_STREAM_URL.replace("/stream", "/replan"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -399,10 +341,10 @@ export function App() {
               <label>子ども<input type="number" min="0" max="20" value={childCount} onChange={(event) => setChildCount(Number(event.target.value))} /></label>
               <label>歩行負荷<select value={walkingLoad} onChange={(event) => setWalkingLoad(event.target.value)}><option value="short">短め</option><option value="standard">標準</option><option value="any">気にしない</option></select></label>
             </div>
-            <fieldset><legend>移動手段</legend><div className="choice-row">{travelModeOptions.map((option) => <label key={option.value}><input type="checkbox" checked={travelModes.includes(option.value)} onChange={(event) => setTravelModes((current) => event.target.checked ? [...current, option.value] : current.filter((value) => value !== option.value))} />{option.label}</label>)}</div></fieldset>
-            <fieldset><legend>興味</legend><div className="choice-row">{interestOptions.map((option) => <label key={option.value}><input type="checkbox" checked={interests.includes(option.value)} onChange={(event) => setInterests((current) => event.target.checked ? [...current, option.value] : current.filter((value) => value !== option.value))} />{option.label}</label>)}</div></fieldset>
+            <fieldset><legend>移動手段</legend><div className="choice-row">{TRAVEL_MODE_OPTIONS.map((option) => <label key={option.value}><input type="checkbox" checked={travelModes.includes(option.value)} onChange={(event) => setTravelModes((current) => event.target.checked ? [...current, option.value] : current.filter((value) => value !== option.value))} />{option.label}</label>)}</div></fieldset>
+            <fieldset><legend>興味</legend><div className="choice-row">{INTEREST_OPTIONS.map((option) => <label key={option.value}><input type="checkbox" checked={interests.includes(option.value)} onChange={(event) => setInterests((current) => event.target.checked ? [...current, option.value] : current.filter((value) => value !== option.value))} />{option.label}</label>)}</div></fieldset>
             <label className="indoor-choice"><input type="checkbox" checked={preferIndoor} onChange={(event) => setPreferIndoor(event.target.checked)} />屋内の立ち寄り先を優先する</label>
-            <div className="memo-field"><div className="memo-field-header"><label htmlFor="trip-message">その他の希望・避けたいこと</label><span>{message.length} / 500</span></div><textarea id="trip-message" aria-label="出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。" value={message} onChange={(event) => setMessage(event.target.value.slice(0, 500))} rows={4} placeholder={example} /></div>
+            <div className="memo-field"><div className="memo-field-header"><label htmlFor="trip-message">その他の希望・避けたいこと</label><span>{message.length} / 500</span></div><textarea id="trip-message" aria-label="出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。" value={message} onChange={(event) => setMessage(event.target.value.slice(0, 500))} rows={4} placeholder={EXAMPLE_TRIP_REQUEST} /></div>
           </div>
           <div className="form-footer">
             <p>営業時間、予算、移動時間を確かめながら、無理のない順番を提案します。</p>

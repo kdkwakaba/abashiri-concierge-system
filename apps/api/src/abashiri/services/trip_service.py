@@ -1,9 +1,18 @@
-import os
 from calendar import monthrange
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from datetime import datetime, timedelta
 
 from abashiri.agents.concierge import Concierge, ExtractedConditions
+from abashiri.config import (
+    ABASHIRI_TIMEZONE,
+    DEFAULT_CATALOG_PATH,
+    DEFAULT_DEPARTURE_LOCATION,
+    DEFAULT_END_HOUR,
+    DEFAULT_GTFS_PATH,
+    DEFAULT_RETURN_LOCATION,
+    DEFAULT_START_HOUR,
+    environment_flag,
+    environment_path,
+)
 from abashiri.domain.models import (
     ConversationRequest,
     ConversationResponse,
@@ -21,10 +30,6 @@ from abashiri.providers.cosmos_plan_store import PlanStore
 from abashiri.providers.transit_timetable import TransitTimetableProvider
 from abashiri.providers.visit_abashiri import VisitAbashiriProvider
 
-_ABASHIRI_TIMEZONE = timezone(timedelta(hours=9), name="JST")
-_DEFAULT_START_HOUR = 10
-_DEFAULT_END_HOUR = 20
-
 
 class TripService:
     def __init__(self, concierge: Concierge | None = None) -> None:
@@ -36,29 +41,19 @@ class TripService:
 
     @staticmethod
     def _load_spots() -> list:
-        if os.getenv("ABASHIRI_LIVE_CATALOG_ENABLED", "false").lower() == "true":
+        if environment_flag("ABASHIRI_LIVE_CATALOG_ENABLED"):
             try:
                 live_spots = VisitAbashiriProvider().list_spots()
                 if live_spots:
                     return live_spots
             except OSError:
                 pass
-        catalog_path = Path(
-            os.getenv(
-                "ABASHIRI_CATALOG_PATH",
-                Path(__file__).parents[3] / "data" / "seed" / "spots.json",
-            )
-        )
+        catalog_path = environment_path("ABASHIRI_CATALOG_PATH", DEFAULT_CATALOG_PATH)
         return CatalogProvider(catalog_path).list_spots()
 
     @staticmethod
     def _load_transit_timetable() -> TransitTimetableProvider | None:
-        timetable_path = Path(
-            os.getenv(
-                "ABASHIRI_GTFS_PATH",
-                Path(__file__).parents[3] / "data" / "gtfs" / "abashiri_bus.zip",
-            )
-        )
+        timetable_path = environment_path("ABASHIRI_GTFS_PATH", DEFAULT_GTFS_PATH)
         if not timetable_path.is_file():
             return None
         try:
@@ -72,8 +67,8 @@ class TripService:
             if conversation.message
             else ExtractedConditions()
         )
-        default_date = datetime.now(_ABASHIRI_TIMEZONE).date()
-        current_date = datetime.now(_ABASHIRI_TIMEZONE).date()
+        default_date = datetime.now(ABASHIRI_TIMEZONE).date()
+        current_date = datetime.now(ABASHIRI_TIMEZONE).date()
         default_date = current_date.replace(
             month=conditions.travel_month or current_date.month,
             day=min(
@@ -86,12 +81,12 @@ class TripService:
         start_at = conversation.start_at or datetime.combine(
             default_date,
             datetime.min.time(),
-            tzinfo=_ABASHIRI_TIMEZONE,
+            tzinfo=ABASHIRI_TIMEZONE,
         ).replace(
             hour=(
                 conditions.start_hour
                 if conditions.start_hour is not None
-                else _DEFAULT_START_HOUR
+                else DEFAULT_START_HOUR
             ),
             minute=conditions.start_minute or 0,
         )
@@ -100,7 +95,7 @@ class TripService:
             datetime.min.time(),
             tzinfo=start_at.tzinfo,
         ).replace(
-            hour=conditions.end_hour if conditions.end_hour is not None else _DEFAULT_END_HOUR,
+            hour=conditions.end_hour if conditions.end_hour is not None else DEFAULT_END_HOUR,
             minute=conditions.end_minute or 0,
         )
         if conversation.end_at is None and conditions.travel_days:
@@ -131,8 +126,8 @@ class TripService:
                     message=conversation.message or "固定入力から旅程を作成",
             start_at=start_at,
             end_at=end_at,
-            departure_location=conditions.departure_location or "網走駅",
-            return_location="網走駅",
+            departure_location=conditions.departure_location or DEFAULT_DEPARTURE_LOCATION,
+            return_location=DEFAULT_RETURN_LOCATION,
             party=party,
             budget_yen=(
                 conversation.budget_yen

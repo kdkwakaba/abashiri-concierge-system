@@ -14,19 +14,20 @@ from abashiri.domain.models import (
     TripRequest,
     WalkingLoad,
 )
+from abashiri.planning.policy import (
+    ABASHIRI_STATION_COORDINATES,
+    CAR_SPEED_KMH,
+    DAILY_END_HOUR,
+    DEFAULT_MEAL_PRICE_PER_PERSON_YEN,
+    IZAKAYA_MEAL_MINUTES,
+    MAX_VISITS_PER_DAY,
+    MINIMUM_VISIT_MINUTES,
+    WALKING_SPEED_KMH,
+)
 from abashiri.providers.transit_timetable import TransitTimetableProvider
 
 
 class ItineraryPlanner:
-    _DEFAULT_MEAL_PRICE_PER_PERSON_YEN = 1500
-    _IZAKAYA_MEAL_MINUTES = 90
-    _MINIMUM_VISIT_MINUTES = 75
-    _DAILY_END_HOUR = 20
-    _MAX_VISITS_PER_DAY = 3
-    _ABASHIRI_STATION = (44.0206, 144.2546)
-    _WALKING_SPEED_KMH = 4.5
-    _CAR_SPEED_KMH = 35
-
     def __init__(
         self, spots: list[Spot], transit_timetable: TransitTimetableProvider | None = None
     ) -> None:
@@ -95,7 +96,7 @@ class ItineraryPlanner:
                 meal_target = self._meal_target(request, current_time)
                 meal_scheduled = False
                 visits_on_day = 0
-            if visits_on_day >= self._MAX_VISITS_PER_DAY:
+            if visits_on_day >= MAX_VISITS_PER_DAY:
                 next_day = datetime.combine(
                     current_time.date() + timedelta(days=1), time(9, 0), tzinfo=current_time.tzinfo
                 )
@@ -474,7 +475,7 @@ class ItineraryPlanner:
             open_time=time(0, 0),
             close_time=time(23, 59),
             visit_minutes=60,
-            price_yen=self._DEFAULT_MEAL_PRICE_PER_PERSON_YEN,
+            price_yen=DEFAULT_MEAL_PRICE_PER_PERSON_YEN,
             source={
                 "name": "食事料金の概算",
                 "url": "https://visit-abashiri.jp/",
@@ -497,7 +498,7 @@ class ItineraryPlanner:
         attributes = {value.casefold() for value in spot.categories | spot.meal_tags}
         description = f"{spot.name} {spot.description}".casefold()
         if "居酒屋" in description or "izakaya" in description or "izakaya" in attributes:
-            return max(spot.visit_minutes, cls._IZAKAYA_MEAL_MINUTES)
+            return max(spot.visit_minutes, IZAKAYA_MEAL_MINUTES)
         return spot.visit_minutes
 
     @staticmethod
@@ -511,7 +512,7 @@ class ItineraryPlanner:
 
     @classmethod
     def _visit_duration_minutes(cls, spot: Spot) -> int:
-        return max(spot.visit_minutes, cls._MINIMUM_VISIT_MINUTES)
+        return max(spot.visit_minutes, MINIMUM_VISIT_MINUTES)
 
     @staticmethod
     def _is_substantial_meal(spot: Spot) -> bool:
@@ -576,7 +577,7 @@ class ItineraryPlanner:
         if current_time.date() == request.end_at.date():
             return request.end_at
         return datetime.combine(
-            current_time.date(), time(self._DAILY_END_HOUR), tzinfo=current_time.tzinfo
+            current_time.date(), time(DAILY_END_HOUR), tzinfo=current_time.tzinfo
         )
 
     @staticmethod
@@ -605,14 +606,14 @@ class ItineraryPlanner:
     def _travel_minutes_by_mode(
         self, origin: Spot | None, destination: Spot, departure_at: datetime
     ) -> dict[TravelMode, int]:
-        origin_coordinates = self._coordinates(origin) if origin else self._ABASHIRI_STATION
+        origin_coordinates = self._coordinates(origin) if origin else ABASHIRI_STATION_COORDINATES
         destination_coordinates = self._coordinates(destination)
         if origin_coordinates is None or destination_coordinates is None:
             return {}
         distance_km = self._road_distance_km(origin_coordinates, destination_coordinates)
-        car_minutes = ceil(distance_km / self._CAR_SPEED_KMH * 60 + 5)
+        car_minutes = ceil(distance_km / CAR_SPEED_KMH * 60 + 5)
         minutes_by_mode = {
-            TravelMode.WALK: ceil(distance_km / self._WALKING_SPEED_KMH * 60),
+            TravelMode.WALK: ceil(distance_km / WALKING_SPEED_KMH * 60),
             TravelMode.CAR: car_minutes,
             TravelMode.TAXI: car_minutes + 3,
         }
@@ -636,8 +637,8 @@ class ItineraryPlanner:
             close_time=time(23, 59),
             visit_minutes=1,
             price_yen=0,
-            latitude=self._ABASHIRI_STATION[0],
-            longitude=self._ABASHIRI_STATION[1],
+            latitude=ABASHIRI_STATION_COORDINATES[0],
+            longitude=ABASHIRI_STATION_COORDINATES[1],
             source={
                 "name": "網走駅",
                 "url": "https://www.jrhokkaido.co.jp/network/station/station.html#4500",
@@ -669,7 +670,7 @@ class ItineraryPlanner:
         return return_item is not None and return_item.end_at <= request.end_at
 
     def _travel_exclusion_reason(self, origin: Spot | None, destination: Spot) -> str:
-        origin_coordinates = self._coordinates(origin) if origin else self._ABASHIRI_STATION
+        origin_coordinates = self._coordinates(origin) if origin else ABASHIRI_STATION_COORDINATES
         if origin_coordinates is None or self._coordinates(destination) is None:
             return "位置情報を取得できないため、正確な移動時間を算出できません"
         return "徒歩では1時間以上かかり、利用可能な車・公共交通機関がありません"

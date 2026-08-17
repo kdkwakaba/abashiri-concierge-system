@@ -2,6 +2,14 @@ import os
 from collections.abc import MutableMapping
 from uuid import uuid4
 
+from abashiri.config import (
+    DEFAULT_COSMOS_DATABASE,
+    DEFAULT_PLAN_TTL_SECONDS,
+    ENV_AZURE_COSMOS_DATABASE,
+    ENV_AZURE_COSMOS_ENDPOINT,
+    ENV_PLAN_TTL_SECONDS,
+    environment_int,
+)
 from abashiri.domain.models import ConversationResponse
 
 
@@ -14,7 +22,7 @@ class PlanStore:
 
     @staticmethod
     def _create_cosmos_container() -> object | None:
-        endpoint = os.getenv("AZURE_COSMOS_ENDPOINT")
+        endpoint = os.getenv(ENV_AZURE_COSMOS_ENDPOINT)
         if not endpoint:
             return None
         try:
@@ -22,7 +30,9 @@ class PlanStore:
             from azure.identity import DefaultAzureCredential
 
             client = CosmosClient(endpoint, credential=DefaultAzureCredential())
-            database = client.get_database_client(os.getenv("AZURE_COSMOS_DATABASE", "concierge"))
+            database = client.get_database_client(
+                os.getenv(ENV_AZURE_COSMOS_DATABASE, DEFAULT_COSMOS_DATABASE)
+            )
             return database.get_container_client("plans")
         except Exception:  # noqa: BLE001
             return None
@@ -32,7 +42,7 @@ class PlanStore:
         document = {
             "id": plan_id,
             "planId": plan_id,
-            "ttl": 86400,
+            "ttl": environment_int(ENV_PLAN_TTL_SECONDS, DEFAULT_PLAN_TTL_SECONDS),
             **response.model_dump(mode="json"),
         }
         if self._container is None:

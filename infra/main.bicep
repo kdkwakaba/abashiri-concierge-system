@@ -94,11 +94,9 @@ module apps 'modules/apps.bicep' = {
     foundryAccountName: foundry.outputs.name
     foundryEndpoint: foundry.outputs.endpoint
     foundryModelDeployment: foundry.outputs.modelDeploymentName
-    keyVaultName: data.outputs.keyVaultName
     location: location
     liveCatalogEnabled: liveCatalogEnabled
     manageRoleAssignments: manageRoleAssignments
-    mapsAccountName: data.outputs.mapsAccountName
     namePrefix: namePrefix
     webImage: webImage
   }
@@ -108,5 +106,4 @@ output apiUrl string = apps.outputs.apiUrl
 output webUrl string = apps.outputs.webUrl
 output foundryEndpoint string = foundry.outputs.endpoint
 output cosmosEndpoint string = data.outputs.cosmosEndpoint
-output keyVaultUri string = data.outputs.keyVaultUri
 output AZURE_CONTAINER_REGISTRY_ENDPOINT string = apps.outputs.containerRegistryEndpoint

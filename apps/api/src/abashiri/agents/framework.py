@@ -7,6 +7,12 @@ from agent_framework.openai import OpenAIChatCompletionClient
 from azure.identity import DefaultAzureCredential, ManagedIdentityCredential
 from pydantic import BaseModel
 
+from abashiri.config import (
+    ENV_AZURE_CLIENT_ID,
+    ENV_AZURE_FOUNDRY_ENDPOINT,
+    ENV_AZURE_FOUNDRY_MODEL_DEPLOYMENT,
+)
+
 _Result = TypeVar("_Result", bound=BaseModel)
 
 
@@ -14,12 +20,13 @@ class AgentFrameworkRunner:
     @staticmethod
     def is_configured() -> bool:
         return bool(
-            os.getenv("AZURE_FOUNDRY_ENDPOINT") and os.getenv("AZURE_FOUNDRY_MODEL_DEPLOYMENT")
+            os.getenv(ENV_AZURE_FOUNDRY_ENDPOINT)
+            and os.getenv(ENV_AZURE_FOUNDRY_MODEL_DEPLOYMENT)
         )
 
     @staticmethod
     def _credential() -> DefaultAzureCredential | ManagedIdentityCredential:
-        client_id = os.getenv("AZURE_CLIENT_ID")
+        client_id = os.getenv(ENV_AZURE_CLIENT_ID)
         return (
             ManagedIdentityCredential(client_id=client_id)
             if client_id
@@ -28,7 +35,7 @@ class AgentFrameworkRunner:
 
     @staticmethod
     def _base_url() -> str:
-        return os.environ["AZURE_FOUNDRY_ENDPOINT"].rstrip("/").removesuffix("/responses")
+        return os.environ[ENV_AZURE_FOUNDRY_ENDPOINT].rstrip("/").removesuffix("/responses")
 
     @classmethod
     def run_structured(
@@ -40,7 +47,7 @@ class AgentFrameworkRunner:
         response_format: type[_Result],
     ) -> _Result:
         client = OpenAIChatCompletionClient(
-            model=os.environ["AZURE_FOUNDRY_MODEL_DEPLOYMENT"],
+            model=os.environ[ENV_AZURE_FOUNDRY_MODEL_DEPLOYMENT],
             base_url=cls._base_url(),
             credential=cls._credential(),
         )

@@ -5,13 +5,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 
 from abashiri.api.routes.conversations import router as conversations_router
+from abashiri.config import DEFAULT_CORS_ORIGINS, ENV_API_CORS_ORIGINS
 from abashiri.observability import configure_telemetry, correlation_id, log_event
 
 app = FastAPI(title="Abashiri Concierge API", version="0.1.0")
 configure_telemetry()
 cors_origins = [
     origin.strip()
-    for origin in os.getenv("API_CORS_ORIGINS", "http://localhost:5173").split(",")
+    for origin in os.getenv(ENV_API_CORS_ORIGINS, DEFAULT_CORS_ORIGINS).split(",")
     if origin.strip()
 ]
 app.add_middleware(

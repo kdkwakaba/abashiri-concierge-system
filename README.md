@@ -1,11 +1,19 @@
 # Abashiri Concierge System
 
-網走の観光客、再訪者、地域住民向けに、制約を満たす旅程を提案するアプリケーションです。現在は Phase 0 として、API、Web、Azure デプロイ基盤を整備しています。
+網走の観光客、再訪者、地域住民向けに、時間、移動、予算、食事の制約を満たす旅程を提案するアプリケーションです。Foundry の構造化条件抽出と、決定的な旅程生成・レビュー・再計画を組み合わせています。
+
+## 主な機能
+
+- Microsoft Agent Framework による Foundry の構造化条件抽出と、未設定時の規則ベース抽出
+- カタログ、営業時間、移動時間、予算、食事制約を使う旅程生成とレビュー
+- 既存の立ち寄り先を可能な限り保持する再計画と、場所・時刻の変更差分
+- 食事名の表記ゆれを正規化した料理指定と、GTFS-JP による公共交通の時刻表評価
+- Cosmos DB が構成されている場合の旅程保存と、未構成時のメモリ保存への縮退
 
 ## Prerequisites
 
 - Python 3.11 以上
-- Node.js 22 LTS 以上
+- Node.js 24 以上
 - Azure CLI、Azure Developer CLI、Bicep（Azure 検証・デプロイ時）
 
 Container Apps へのデプロイは GitHub-hosted Linux runner が `linux/amd64` イメージをビルドするため、開発PCのDocker Desktopは必須ではありません。ローカルでコンテナを実行する場合だけDocker Desktop等のDocker実行環境が必要です。
@@ -20,13 +28,13 @@ python -m pip install --no-deps -e .\apps\api
 python -m uvicorn abashiri.main:app --app-dir .\apps\api\src --reload
 ```
 
-`http://localhost:8000/healthz` と `http://localhost:8000/readyz` は、Phase 0 の稼働確認エンドポイントです。
+`http://localhost:8000/healthz` と `http://localhost:8000/readyz` は稼働確認エンドポイントです。
 
 Web は別のターミナルで起動します。
 
 ```powershell
 Set-Location .\apps\web
-npm install
+npm ci
 npm run dev
 ```
 
@@ -43,9 +51,9 @@ npm run build
 
 ## Configuration and Azure
 
-`.env.example` を基にローカル環境変数を設定します。秘密値をリポジトリやブラウザへ置かず、Azure では Container Apps の user-assigned managed identity と Key Vault を使用します。
+`.env.example` を基にローカル環境変数を設定します。秘密値をリポジトリやブラウザへ置かず、Azure では Container Apps の user-assigned managed identity を使用します。`AZURE_FOUNDRY_ENDPOINT` と `AZURE_FOUNDRY_MODEL_DEPLOYMENT` の両方がある場合だけ Foundry を使い、未設定時は規則ベースの条件抽出を使います。
 
-`infra/main.bicep` は環境ごとにContainer Apps、Container Registry、Foundry アカウント、Maps、Cosmos DB、Key Vault、Application Insights、Log Analytics、Storage Account を作成します。`infra/dev.bicepparam`、`infra/staging.bicepparam`、`infra/prod.bicepparam`は、各環境のスケール、保持期間、ACR SKUなどの非シークレット設定を管理します。
+`infra/main.bicep` は環境ごとに Container Apps、Container Registry、Foundry アカウント、Cosmos DB、Application Insights、Log Analytics を作成します。`infra/dev.bicepparam`、`infra/staging.bicepparam`、`infra/prod.bicepparam`は、各環境のスケール、保持期間、ACR SKUなどの非シークレット設定を管理します。
 
 ```powershell
 az bicep build --file infra/main.bicep
@@ -72,7 +80,7 @@ az deployment group what-if --name "abashiri-$environment-bootstrap" --resource-
 az deployment group create --name "abashiri-$environment-bootstrap" --resource-group $resourceGroup --template-file infra/main.bicep --parameters "@infra/$environment.bicepparam"
 ```
 
-初回作成ではコンテナを作成するために暫定のquickstartイメージを使用します。アプリを利用する前に、必ず次節の不変イメージを指定したデプロイを実行してください。FoundryモデルまたはAzure Mapsが対象リージョンで利用できない場合は、初回作成前にリージョンまたはモデル設定を見直します。
+初回作成ではコンテナを作成するために暫定のquickstartイメージを使用します。アプリを利用する前に、必ず次節の不変イメージを指定したデプロイを実行してください。Foundry モデルが対象リージョンで利用できない場合は、初回作成前にリージョンまたはモデル設定を見直します。
 
 ローカルでazd環境を管理する場合は、Bicepパラメーターも明示的に設定します。
 
@@ -99,7 +107,7 @@ az deployment group create --name abashiri-staging-release --resource-group rg-a
 
 ## Demo and operations
 
-Phase 5 では、カタログを固定データで動かす `DEMO_MODE=cached` を既定にしています。デモ手順は [doc/demo-runbook.md](doc/demo-runbook.md)、カタログの出典・TTL・ログの取り扱いは [doc/data-governance.md](doc/data-governance.md) を参照してください。
+カタログは既定でリポジトリ内のシードデータを使用します。`ABASHIRI_LIVE_CATALOG_ENABLED=true` を指定すると、ライブカタログを優先し、取得に失敗した場合はシードデータへ縮退します。デモ手順は [doc/demo-runbook.md](doc/demo-runbook.md)、カタログの出典・TTL・ログの取り扱いは [doc/data-governance.md](doc/data-governance.md) を参照してください。
 
 カタログは次で検証できます。
 

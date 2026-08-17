@@ -18,11 +18,9 @@ param cosmosEndpoint string
 param foundryAccountName string
 param foundryEndpoint string
 param foundryModelDeployment string
-param keyVaultName string
 param location string
 param liveCatalogEnabled bool
 param manageRoleAssignments bool
-param mapsAccountName string
 
 @minLength(12)
 @maxLength(20)
@@ -31,7 +29,6 @@ param webImage string
 
 var acrPullRoleDefinitionId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
 var cognitiveServicesUserRoleDefinitionId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'a97b65f3-24c7-4388-baec-2e87135dc908')
-var keyVaultSecretsUserRoleDefinitionId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')
 
 resource managedIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: '${namePrefix}-identity'
@@ -53,10 +50,6 @@ resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: '${namePrefix}-cae'
   location: location
   properties: {}
-}
-
-resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
-  name: keyVaultName
 }
 
 resource cosmosAccount 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' existing = {
@@ -84,16 +77,6 @@ resource acrPullRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-
     principalId: managedIdentity.properties.principalId
     principalType: 'ServicePrincipal'
     roleDefinitionId: acrPullRoleDefinitionId
-  }
-}
-
-resource keyVaultSecretsUserRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (manageRoleAssignments) {
-  name: guid(keyVault.id, managedIdentity.name, keyVaultSecretsUserRoleDefinitionId)
-  scope: keyVault
-  properties: {
-    principalId: managedIdentity.properties.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: keyVaultSecretsUserRoleDefinitionId
   }
 }
 
@@ -154,20 +137,12 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
               value: applicationInsightsConnectionString
             }
             {
-              name: 'AZURE_KEY_VAULT_NAME'
-              value: keyVaultName
-            }
-            {
               name: 'AZURE_COSMOS_ENDPOINT'
               value: cosmosEndpoint
             }
             {
               name: 'AZURE_COSMOS_DATABASE'
               value: cosmosDatabaseName
-            }
-            {
-              name: 'AZURE_MAPS_ACCOUNT_NAME'
-              value: mapsAccountName
             }
             {
               name: 'ABASHIRI_LIVE_CATALOG_ENABLED'
@@ -202,7 +177,6 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
     acrPullRoleAssignment
     cosmosDataContributor
     foundryUserRoleAssignment
-    keyVaultSecretsUserRoleAssignment
   ]
 }
 
