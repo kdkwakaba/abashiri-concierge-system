@@ -248,6 +248,7 @@ class ReplanRequest(BaseModel):
 class ReplanningDiff(BaseModel):
     added_spot_ids: list[str]
     removed_spot_ids: list[str]
+    rescheduled_spot_ids: list[str] = Field(default_factory=list)
     agent_recommendations: list[AgentRecommendation]
 
 

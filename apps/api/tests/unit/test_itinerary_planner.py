@@ -239,6 +239,60 @@ def test_planner_matches_a_dish_name_variant() -> None:
     assert [item.spot.id for item in itinerary.items if item.kind == "meal"] == ["sushi-restaurant"]
 
 
+def test_planner_schedules_an_explicit_dinner_without_an_extra_lunch() -> None:
+    restaurant = list_spots()[0].model_copy(
+        update={
+            "id": "dinner-restaurant",
+            "name": "網走食堂",
+            "description": "夕食を提供する食堂です。",
+            "categories": {"food"},
+            "open_time": time(11, 0),
+            "close_time": time(21, 0),
+            "visit_minutes": 60,
+        }
+    )
+    request = TripRequest(
+        message="夕飯を食べたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.CAR},
+        requested_meal_periods={MealPeriod.DINNER},
+    )
+
+    itinerary = ItineraryPlanner([restaurant]).plan(request)
+
+    meals = [item for item in itinerary.items if item.kind == "meal"]
+    assert len(meals) == 1
+    assert meals[0].start_at.hour >= 18
+
+
+def test_planner_schedules_both_requested_meal_periods() -> None:
+    restaurant = list_spots()[0].model_copy(
+        update={
+            "id": "all-day-restaurant",
+            "name": "網走食堂",
+            "description": "昼食と夕食を提供する食堂です。",
+            "categories": {"food"},
+            "open_time": time(11, 0),
+            "close_time": time(21, 0),
+            "visit_minutes": 60,
+        }
+    )
+    request = TripRequest(
+        message="ランチと夕飯を食べたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.CAR},
+        requested_meal_periods={MealPeriod.LUNCH, MealPeriod.DINNER},
+    )
+
+    itinerary = ItineraryPlanner([restaurant]).plan(request)
+
+    meal_hours = [item.start_at.hour for item in itinerary.items if item.kind == "meal"]
+    assert any(hour < 15 for hour in meal_hours)
+    assert any(hour >= 18 for hour in meal_hours)
+
+
 def test_planner_includes_the_selected_replacement_candidate() -> None:
     spot = list_spots()[0]
     spots = [spot.model_copy(update={"id": f"alternative-{index}"}) for index in range(4)]

@@ -150,6 +150,7 @@ def test_replan_applies_changed_departure_and_return_times() -> None:
     assert result.request.start_at == datetime(2026, 8, 6, 11, 0)
     assert result.request.end_at == datetime(2026, 8, 6, 19, 0)
     assert result.itinerary.items[0].start_at >= result.request.start_at
+    assert result.diff.rescheduled_spot_ids
 
 
 def test_replan_applies_multiple_updates_from_the_previous_result() -> None:

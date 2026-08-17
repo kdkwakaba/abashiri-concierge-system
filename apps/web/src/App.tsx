@@ -34,6 +34,7 @@ type Plan = {
   diff?: {
     added_spot_ids: string[];
     removed_spot_ids: string[];
+    rescheduled_spot_ids?: string[];
     agent_recommendations: { agent: string; message: string }[];
   };
 };
@@ -415,7 +416,7 @@ export function App() {
         <div className="section-heading"><p className="section-number">02</p><div><p className="eyebrow">YOUR ITINERARY</p><h2 id="itinerary-title">旅のしおり</h2></div></div>
         {plan.itinerary ? <><div ref={itineraryRef} className="itinerary-print-area">
           <div className="plan-overview"><div><p className="eyebrow">ROUTE WINDOW</p><strong>{itineraryStart && formatDateLabel(itineraryStart)}</strong><p>{itineraryStart && formatTime(itineraryStart)} - {itineraryEnd && formatTime(itineraryEnd)} / {plan.itinerary.items.length} stops</p></div><div><p className="eyebrow">ESTIMATED COST</p><strong>{plan.itinerary.total_cost_yen.toLocaleString()} <small>JPY</small></strong><p>{plan.itinerary.summary}</p></div></div>
-          {plan.diff && <aside className="replan-summary"><p className="eyebrow">REVIEW COMPLETE</p><h3>新しい条件で、旅程を見直しました。</h3>{plan.diff.agent_recommendations.map((recommendation) => <p key={recommendation.agent}>{recommendation.message}</p>)}<p className="change-count">追加 {plan.diff.added_spot_ids.length} 件 / 入れ替え {plan.diff.removed_spot_ids.length} 件</p></aside>}
+          {plan.diff && <aside className="replan-summary"><p className="eyebrow">REVIEW COMPLETE</p><h3>新しい条件で、旅程を見直しました。</h3>{plan.diff.agent_recommendations.map((recommendation) => <p key={recommendation.agent}>{recommendation.message}</p>)}<p className="change-count">追加 {plan.diff.added_spot_ids.length} 件 / 入れ替え {plan.diff.removed_spot_ids.length} 件 / 時刻変更 {plan.diff.rescheduled_spot_ids?.length ?? 0} 件</p></aside>}
           {plan.itinerary.items.length === 0 ? <p className="empty-state" role="status">条件に合う行程を作成できませんでした。移動手段、使える時間、または希望を変えてもう一度相談してください。</p> : <div className="itinerary-days" key={resultVersion}>
             {groupedItems.map(([date, items]) => <section className="itinerary-day" key={date}><h3>{formatDateLabel(items[0].start_at)}</h3><div className="timeline">{items.map((item) => <ItineraryItemCard item={item} key={`${item.spot.id}-${item.start_at}`} />)}</div></section>)}
           </div>}

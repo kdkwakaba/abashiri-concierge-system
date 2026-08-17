@@ -3,7 +3,13 @@ from calendar import monthrange
 from datetime import timedelta
 
 from abashiri.agents.concierge import Concierge, ExtractedConditions
-from abashiri.domain.models import ReplanningDiff, ReplanRequest, ReplanResponse, TripRequest
+from abashiri.domain.models import (
+    Itinerary,
+    ReplanningDiff,
+    ReplanRequest,
+    ReplanResponse,
+    TripRequest,
+)
 from abashiri.orchestration.review_coordinator import ReviewCoordinator
 from abashiri.orchestration.router import RecommendationRouter
 from abashiri.planning.itinerary_planner import ItineraryPlanner
@@ -82,6 +88,7 @@ class Replanner:
             diff=ReplanningDiff(
                 added_spot_ids=sorted(new_ids - old_ids),
                 removed_spot_ids=sorted(old_ids - new_ids),
+                rescheduled_spot_ids=self._rescheduled_spot_ids(old_plan, itinerary),
                 agent_recommendations=recommendations,
             ),
             missing_information=(
@@ -92,6 +99,29 @@ class Replanner:
                 ]
             ),
             review=reviewed_plan.review,
+        )
+
+    @staticmethod
+    def _rescheduled_spot_ids(old_plan: Itinerary, new_plan: Itinerary) -> list[str]:
+        def schedules_by_spot(
+            plan: Itinerary,
+        ) -> dict[tuple[str, str], list[tuple[object, object]]]:
+            schedules: dict[tuple[str, str], list[tuple[object, object]]] = {}
+            for item in plan.items:
+                if item.kind == "return":
+                    continue
+                schedules.setdefault((item.spot.id, item.kind), []).append(
+                    (item.start_at, item.end_at)
+                )
+            return schedules
+
+        old_schedules = schedules_by_spot(old_plan)
+        new_schedules = schedules_by_spot(new_plan)
+        return sorted(
+            spot_id
+            for spot_id, kind in old_schedules
+            if (spot_id, kind) in new_schedules
+            and old_schedules[(spot_id, kind)] != new_schedules[(spot_id, kind)]
         )
 
     @staticmethod

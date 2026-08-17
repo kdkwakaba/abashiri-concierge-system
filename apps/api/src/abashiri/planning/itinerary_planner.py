@@ -261,7 +261,15 @@ class ItineraryPlanner:
                 if self._coordinates(meal_item.spot) is not None:
                     current_spot = meal_item.spot
 
-        dinner_target = self._dinner_target(request, current_time)
+        dinner_target = None
+        if (
+            not request.requested_meal_periods
+            or (
+                MealPeriod.DINNER in request.requested_meal_periods
+                and (meal_target is None or meal_target.hour < 15)
+            )
+        ):
+            dinner_target = self._dinner_target(request, current_time)
         if dinner_target is not None:
             dinner_item = self._schedule_meal(
                 meal_candidates,
@@ -539,9 +547,18 @@ class ItineraryPlanner:
     def _meal_target(request: TripRequest, current_time: datetime) -> datetime | None:
         lunch = current_time.replace(hour=12, minute=30, second=0, microsecond=0)
         dinner = current_time.replace(hour=18, minute=0, second=0, microsecond=0)
-        if current_time <= lunch and request.end_at >= lunch + timedelta(minutes=60):
+        meal_periods = request.requested_meal_periods
+        if (
+            (not meal_periods or MealPeriod.LUNCH in meal_periods)
+            and current_time <= lunch
+            and request.end_at >= lunch + timedelta(minutes=60)
+        ):
             return lunch
-        if current_time <= dinner and request.end_at >= dinner + timedelta(minutes=60):
+        if (
+            (not meal_periods or MealPeriod.DINNER in meal_periods)
+            and current_time <= dinner
+            and request.end_at >= dinner + timedelta(minutes=60)
+        ):
             return dinner
         return None
 
