@@ -30,3 +30,10 @@ def test_circuit_opens_after_repeated_failures() -> None:
 def test_mask_pii_removes_email_and_phone() -> None:
     assert "test@example.com" not in mask_pii("test@example.com 090-1234-5678")
     assert "090-1234-5678" not in mask_pii("test@example.com 090-1234-5678")
+
+
+def test_mask_pii_removes_bearer_and_token_values() -> None:
+    masked = mask_pii("Authorization: Bearer abc123 api_key=secret-value")
+
+    assert "abc123" not in masked
+    assert "secret-value" not in masked

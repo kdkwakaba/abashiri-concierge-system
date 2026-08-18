@@ -307,6 +307,73 @@ def test_replan_keeps_the_existing_seed_for_partial_changes() -> None:
     } == {item.spot.id for item in previous_itinerary.items if item.kind == "visit"}
 
 
+def test_replan_without_schedule_instruction_keeps_existing_dates_and_schedule() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"view"},
+        recommendation_seed=123,
+    )
+    previous_itinerary = service._planner.plan(request)
+
+    result = service.replan(
+        ReplanRequest(
+            request=request,
+            update_message="観光の予定はそのままにしてください",
+            previous_itinerary=previous_itinerary,
+        )
+    )
+
+    assert result.request.start_at == request.start_at
+    assert result.request.end_at == request.end_at
+    assert [
+        (item.spot.id, item.kind, item.start_at, item.end_at)
+        for item in result.itinerary.items
+    ] == [
+        (item.spot.id, item.kind, item.start_at, item.end_at)
+        for item in previous_itinerary.items
+    ]
+
+
+def test_replan_applies_meal_change_while_preserving_requested_sightseeing() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="景色と食事を楽しみたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"view", "food"},
+        recommendation_seed=123,
+    )
+    previous_itinerary = service._planner.plan(request)
+    previous_visit_ids = {
+        item.spot.id for item in previous_itinerary.items if item.kind == "visit"
+    }
+
+    result = service.replan(
+        ReplanRequest(
+            request=request,
+            update_message="ランチを肉料理に変更して、観光の予定は残してください",
+            previous_itinerary=previous_itinerary,
+        )
+    )
+
+    assert result.request.required_meal_tags == {"meat"}
+    current_visit_ids = {
+        item.spot.id for item in result.itinerary.items if item.kind == "visit"
+    }
+    assert current_visit_ids == previous_visit_ids
+    meals = [item for item in result.itinerary.items if item.kind == "meal"]
+    if result.missing_information:
+        assert "直前の旅程を表示しています" in result.missing_information[0]
+    elif meals:
+        if not all("meat" in item.spot.meal_tags for item in meals):
+            assert any(issue.type.value == "meal_preference" for issue in result.review.issues)
+
+
 def test_replan_resolves_a_requested_spot_name() -> None:
     service = TripService()
     request = TripRequest(

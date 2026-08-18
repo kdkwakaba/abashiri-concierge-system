@@ -11,10 +11,10 @@ from abashiri.domain.models import MealPeriod, TravelerProfile, TravelMode, Walk
 class ExtractedConditions(BaseModel):
     travel_modes: set[TravelMode] = Field(default_factory=lambda: {TravelMode.WALK})
     profile: TravelerProfile = TravelerProfile.FIRST_VISIT
-    interests: set[str] = Field(default_factory=set)
-    avoided_meal_tags: set[str] = Field(default_factory=set)
-    required_meal_tags: set[str] = Field(default_factory=set)
-    requested_meal_terms: set[str] = Field(default_factory=set)
+    interests: set[str] = Field(default_factory=set, max_length=20)
+    avoided_meal_tags: set[str] = Field(default_factory=set, max_length=20)
+    required_meal_tags: set[str] = Field(default_factory=set, max_length=20)
+    requested_meal_terms: set[str] = Field(default_factory=set, max_length=20)
     replace_meal_preferences: bool = False
     requested_meal_periods: set[MealPeriod] = Field(default_factory=set)
     start_hour: int | None = Field(default=None, ge=0, le=23)
@@ -25,11 +25,11 @@ class ExtractedConditions(BaseModel):
     travel_days: int | None = Field(default=None, ge=1)
     walking_load: WalkingLoad | None = None
     budget_yen: int | None = Field(default=None, ge=0)
-    departure_location: str | None = None
+    departure_location: str | None = Field(default=None, max_length=80)
     adults: int = Field(default=1, ge=0)
     children: int = Field(default=0, ge=0)
-    adult_age_range: str | None = None
-    child_age_range: str | None = None
+    adult_age_range: str | None = Field(default=None, max_length=40)
+    child_age_range: str | None = Field(default=None, max_length=40)
 
     @field_validator("requested_meal_terms")
     @classmethod
@@ -42,10 +42,10 @@ class _FoundryExtractedConditions(BaseModel):
 
     travel_modes: list[TravelMode] = Field(default_factory=lambda: [TravelMode.WALK])
     profile: TravelerProfile = TravelerProfile.FIRST_VISIT
-    interests: list[str] = Field(default_factory=list)
-    avoided_meal_tags: list[str] = Field(default_factory=list)
-    required_meal_tags: list[str] = Field(default_factory=list)
-    requested_meal_terms: list[str] = Field(default_factory=list)
+    interests: list[str] = Field(default_factory=list, max_length=20)
+    avoided_meal_tags: list[str] = Field(default_factory=list, max_length=20)
+    required_meal_tags: list[str] = Field(default_factory=list, max_length=20)
+    requested_meal_terms: list[str] = Field(default_factory=list, max_length=20)
     replace_meal_preferences: bool = False
     requested_meal_periods: list[MealPeriod] = Field(default_factory=list)
     start_hour: int | None = Field(default=None, ge=0, le=23)
@@ -56,11 +56,11 @@ class _FoundryExtractedConditions(BaseModel):
     travel_days: int | None = Field(default=None, ge=1)
     walking_load: WalkingLoad | None = None
     budget_yen: int | None = Field(default=None, ge=0)
-    departure_location: str | None = None
+    departure_location: str | None = Field(default=None, max_length=80)
     adults: int = Field(default=1, ge=0)
     children: int = Field(default=0, ge=0)
-    adult_age_range: str | None = None
-    child_age_range: str | None = None
+    adult_age_range: str | None = Field(default=None, max_length=40)
+    child_age_range: str | None = Field(default=None, max_length=40)
 
 
 class FoundryConnectionError(RuntimeError):

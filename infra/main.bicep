@@ -28,6 +28,14 @@ param appMaxReplicas int = 3
 param acrSkuName string = 'Basic'
 
 param apiCorsOrigins string = 'http://localhost:5173'
+@minValue(1024)
+param maxRequestBytes int = 16384
+@minValue(1)
+param rateLimitRequests int = 60
+@minValue(1)
+param rateLimitWindowSeconds int = 60
+@minValue(1)
+param maxSseConnections int = 8
 param catalogPath string = '/app/data/seed/spots.json'
 param liveCatalogEnabled bool = true
 @description('Create application managed-identity role assignments during environment bootstrap.')
@@ -97,7 +105,11 @@ module apps 'modules/apps.bicep' = {
     location: location
     liveCatalogEnabled: liveCatalogEnabled
     manageRoleAssignments: manageRoleAssignments
+    maxRequestBytes: maxRequestBytes
+    maxSseConnections: maxSseConnections
     namePrefix: namePrefix
+    rateLimitRequests: rateLimitRequests
+    rateLimitWindowSeconds: rateLimitWindowSeconds
     webImage: webImage
   }
 }

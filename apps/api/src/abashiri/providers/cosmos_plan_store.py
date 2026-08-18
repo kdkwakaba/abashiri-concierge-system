@@ -27,9 +27,15 @@ class PlanStore:
             return None
         try:
             from azure.cosmos import CosmosClient
-            from azure.identity import DefaultAzureCredential
+            from azure.identity import DefaultAzureCredential, ManagedIdentityCredential
 
-            client = CosmosClient(endpoint, credential=DefaultAzureCredential())
+            client_id = os.getenv("AZURE_CLIENT_ID")
+            credential = (
+                ManagedIdentityCredential(client_id=client_id)
+                if client_id
+                else DefaultAzureCredential()
+            )
+            client = CosmosClient(endpoint, credential=credential)
             database = client.get_database_client(
                 os.getenv(ENV_AZURE_COSMOS_DATABASE, DEFAULT_COSMOS_DATABASE)
             )

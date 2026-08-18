@@ -67,6 +67,8 @@ def test_conversation_stream_reports_progress_and_the_itinerary() -> None:
     assert response.status_code == 200
     assert "event: progress" in response.text
     assert "event: itinerary" in response.text
+    assert response.headers["cache-control"] == "no-cache"
+    assert response.headers["x-accel-buffering"] == "no"
 
 
 def test_conversation_accepts_structured_input_without_free_text() -> None:

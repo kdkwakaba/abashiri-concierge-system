@@ -71,20 +71,83 @@ sequenceDiagram
 
 ```mermaid
 flowchart TB
-    ACR[Azure Container Registry] --> APIApp[API Container App]
-    ACR --> WebApp[Web Container App]
-    APIApp --> Foundry[Microsoft Foundry]
-    APIApp --> Cosmos[Cosmos DB]
-    APIApp --> AppInsights[Application Insights]
-    AppInsights --> Logs[Log Analytics Workspace]
-    Identity[User-assigned Managed Identity] --> APIApp
-    Identity --> WebApp
-    Identity --> ACR
-    Identity --> Foundry
-    Identity --> Cosmos
+    User[利用者のブラウザ]
+    ACR[Azure Container Registry]
+    Identity[ユーザー割り当てマネージド ID]
+
+    subgraph CAE[Azure Container Apps Environment]
+        Web[Web Container App<br/>React / Nginx<br/>外部 Ingress : 8080]
+        API[API Container App<br/>FastAPI<br/>外部 Ingress : 8000]
+    end
+
+    subgraph Foundry[Microsoft Foundry]
+        Project[Foundry Project]
+        Model[Chat model deployment]
+        Project --> Model
+    end
+
+    subgraph Cosmos[Azure Cosmos DB for NoSQL]
+        Database[concierge database]
+        Plans[plans container<br/>partition key: /planId<br/>TTL]
+        Database --> Plans
+    end
+
+    AppInsights[Application Insights]
+    Logs[Log Analytics Workspace]
+
+    User -->|HTTPS| Web
+    User -->|HTTPS / SSE| API
+    Web -->|API_URL| API
+    ACR -->|コンテナ イメージ| Web
+    ACR -->|コンテナ イメージ| API
+    API -->|Responses API| Model
+    API -->|旅程の保存・取得| Plans
+    API -->|OpenTelemetry| AppInsights
+    AppInsights -->|ワークスペースベース| Logs
+
+    Identity -.->|ACR Pull| ACR
+    Identity -.->|Cosmos DB Built-in Data Contributor| Cosmos
+    Identity -.->|Cognitive Services User| Foundry
+    Identity -.->|割り当て| Web
+    Identity -.->|割り当て| API
 ```
 
-[infra/main.bicep](../infra/main.bicep) が Container Apps、ACR、Cosmos DB、Foundry、Application Insights、Log Analytics を組み立てます。API の managed identity には ACR pull、Cosmos のデータ書き込み、Foundry 呼び出しの権限を付与します。
+### 構成とアクセス制御
+
+[infra/main.bicep](../infra/main.bicep) は、環境ごとに Container Apps、ACR、Cosmos DB、Foundry、Application Insights、Log Analytics を作成します。Web と API は同じ Container Apps Environment で動作し、どちらも外部 Ingress を持ちます。Web は実行時に API の HTTPS URL を `API_URL` として使用します。
+
+同一のユーザー割り当てマネージド ID を両コンテナアプリに割り当てます。Bicep はこの ID に ACR の `AcrPull`、Cosmos DB の `Cosmos DB Built-in Data Contributor`、Foundry の `Cognitive Services User` を付与します。API だけが Foundry、Cosmos DB、Application Insights の接続設定を受け取るため、これらのデータプレーンへアクセスします。Foundry はローカルキー認証を無効化し、API はマネージド ID のトークンで呼び出します。
+
+### 利用者要求の流れ
+
+```mermaid
+sequenceDiagram
+    participant U as 利用者
+    participant W as Web Container App
+    participant A as API Container App
+    participant F as Foundry model deployment
+    participant C as Cosmos DB plans
+    participant I as Application Insights
+
+    U->>W: HTTPS で画面を開く
+    U->>A: HTTPS で会話・再計画を要求
+    W->>A: API_URL 経由で API を呼び出す
+    A->>F: マネージド ID で Responses API を呼び出す
+    F-->>A: 構造化された条件抽出結果
+    A->>C: 旅程を保存または取得する
+    A->>I: トレースとメトリックを送信する
+    A-->>U: SSE で進捗と旅程を返す
+```
+
+この図は現行の [infra](../infra) とアプリ設定に基づくデプロイ済み構成です。Azure Maps、Key Vault、Azure AI Search、Private Endpoint は将来拡張候補ですが、この Bicep ではまだ作成しません。
+
+### 現行の防御と品質ゲート
+
+匿名ブラウザ利用は維持しつつ、API はリクエスト本文サイズ、送信元単位のレート制限、SSE 同時接続数を制限します。API の応答には request ID と基本的なセキュリティヘッダーを付与し、Web の Nginx は SSE のバッファリングを無効化します。入力は Prompt Injection と旅行相談の対象範囲を検査し、Foundry の structured output は列挙値、数値範囲、自由文字列の件数・長さを Pydantic で検証します。
+
+Cosmos DB と Foundry への接続は、クラウドでは Container Apps に割り当てた user-assigned managed identity を使用します。Foundry のローカルキー認証無効化と RBAC は既存どおり維持し、ログでは PII と bearer/API token 形式の値をマスクします。利用者単位の認証・Cosmos 認可、および Private Endpoint は匿名利用やネットワーク設計を変更するため、別フェーズの検討事項です。
+
+CI では API の lint・pytest・依存脆弱性監査、Web の lint・Vitest・build・production dependency 監査、Bicep の build・lint を実行します。Dependabot は Python、npm、Docker、GitHub Actions の更新を追跡します。
 
 ## デプロイフロー
 

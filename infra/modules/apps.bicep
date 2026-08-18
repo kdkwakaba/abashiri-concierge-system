@@ -21,6 +21,14 @@ param foundryModelDeployment string
 param location string
 param liveCatalogEnabled bool
 param manageRoleAssignments bool
+@minValue(1024)
+param maxRequestBytes int
+@minValue(1)
+param maxSseConnections int
+@minValue(1)
+param rateLimitRequests int
+@minValue(1)
+param rateLimitWindowSeconds int
 
 @minLength(12)
 @maxLength(20)
@@ -151,6 +159,22 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
             {
               name: 'ABASHIRI_CATALOG_PATH'
               value: catalogPath
+            }
+            {
+              name: 'ABASHIRI_MAX_REQUEST_BYTES'
+              value: string(maxRequestBytes)
+            }
+            {
+              name: 'ABASHIRI_MAX_SSE_CONNECTIONS'
+              value: string(maxSseConnections)
+            }
+            {
+              name: 'ABASHIRI_RATE_LIMIT_REQUESTS'
+              value: string(rateLimitRequests)
+            }
+            {
+              name: 'ABASHIRI_RATE_LIMIT_WINDOW_SECONDS'
+              value: string(rateLimitWindowSeconds)
             }
             {
               name: 'AZURE_FOUNDRY_ENDPOINT'
