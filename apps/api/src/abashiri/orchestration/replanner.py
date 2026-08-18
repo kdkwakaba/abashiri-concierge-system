@@ -77,10 +77,18 @@ class Replanner:
             extracted,
             preferred_spot_id,
         )
+        preserved_spot_order = [
+            item.spot.id
+            for item in old_plan.items
+            if item.kind == "visit" and item.spot.id in preserved_spot_ids
+        ]
         reviewed_plan = self._review_coordinator.plan(
-            request, preferred_spot_id, preserved_spot_ids
+            request,
+            preferred_spot_id,
+            preserved_spot_ids,
+            preserved_spot_order,
         )
-        new_plan = reviewed_plan.itinerary
+        new_plan = reviewed_plan.itinerary if reviewed_plan.review.passed else None
         if new_plan is not None:
             issues = self._validator.validate(new_plan, request)
             if issues:
@@ -123,31 +131,25 @@ class Replanner:
             for item in old_plan.items
             if item.kind == "visit" and item.spot.id != preferred_spot_id
         }
+        filters: list[set[str]] = []
         if extracted.walking_load is not None:
-            preserved = {
+            filters.append({
                 item.spot.id
                 for item in old_plan.items
                 if item.kind == "visit"
                 and item.spot.id != preferred_spot_id
                 and (item.spot.indoor or item.spot.visit_minutes <= 60)
-            }
+            })
         if updated_request.prefer_indoor and not previous_request.prefer_indoor:
-            preserved = {
+            filters.append({
                 item.spot.id
                 for item in old_plan.items
                 if item.kind == "visit"
                 and item.spot.id != preferred_spot_id
                 and item.spot.indoor
-            }
-        new_interests = set(updated_request.interests) - set(previous_request.interests)
-        if new_interests:
-            preserved = {
-                item.spot.id
-                for item in old_plan.items
-                if item.kind == "visit"
-                and item.spot.id != preferred_spot_id
-                and bool(item.spot.categories & new_interests)
-            }
+            })
+        for candidates in filters:
+            preserved &= candidates
         return preserved
 
     @staticmethod

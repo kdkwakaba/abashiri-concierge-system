@@ -238,6 +238,12 @@ export function App() {
 
   async function replan() {
     if (!plan || (!replanMessage.trim() && !replacementSpotId)) return;
+    const submissionId = submissionIdRef.current + 1;
+    submissionIdRef.current = submissionId;
+    const requestSnapshot = plan.request;
+    const itinerarySnapshot = plan.itinerary;
+    const updateMessageSnapshot = replanMessage.trim() || "入れ替え候補を反映してください";
+    const replacementSpotIdSnapshot = replacementSpotId;
     setLoading(true);
     setIsReplanning(true);
     setError(null);
@@ -247,10 +253,10 @@ export function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          request: plan.request,
-          update_message: replanMessage.trim() || "入れ替え候補を反映してください",
-          replacement_spot_id: replacementSpotId,
-          previous_itinerary: plan.itinerary ?? undefined,
+          request: requestSnapshot,
+          update_message: updateMessageSnapshot,
+          replacement_spot_id: replacementSpotIdSnapshot,
+          previous_itinerary: itinerarySnapshot ?? undefined,
         }),
       });
       if (!response.ok) {
@@ -258,15 +264,20 @@ export function App() {
         throw new Error(detail?.detail ?? "再計画の作成に失敗しました。");
       }
       const result = (await response.json()) as Plan;
+      if (submissionId !== submissionIdRef.current) return;
       showPlan(result);
       setProgress(["条件を更新し、制約を再検証しました。"]);
       setReplanMessage("");
       setReplacementSpotId(null);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "通信に失敗しました。");
+      if (submissionId === submissionIdRef.current) {
+        setError(caught instanceof Error ? caught.message : "通信に失敗しました。");
+      }
     } finally {
-      setLoading(false);
-      setIsReplanning(false);
+      if (submissionId === submissionIdRef.current) {
+        setLoading(false);
+        setIsReplanning(false);
+      }
     }
   }
 

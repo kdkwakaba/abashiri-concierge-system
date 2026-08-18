@@ -1,5 +1,11 @@
 # Agent Processing Flow
 
+## Replanning contract
+
+再計画は、更新メッセージで指定された条件だけを変更対象とします。食事や時間の部分変更では、既存の観光スポットと訪問順を保持し、必要な場合だけ時刻を再調整します。候補交換は選択されたスポットだけを入れ替えます。雨天や歩行負荷の変更では、影響を受けるスポットだけを差し替えます。
+
+新しい旅程がレビューを通過しない場合は採用せず、直前の旅程を表示して未充足条件を返します。食事条件などを暗黙に緩和して、成功した旅程として表示してはいけません。Web は再計画操作ごとに request と itinerary のスナップショットを作り、古い操作のレスポンスを最新結果へ適用しません。
+
 This document describes the implemented agent processing flow.
 
 ## Initial planning

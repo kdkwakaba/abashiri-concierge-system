@@ -32,10 +32,16 @@ class ReviewCoordinator:
         request: TripRequest,
         preferred_spot_id: str | None = None,
         preserved_spot_ids: set[str] | None = None,
+        preserved_spot_order: list[str] | None = None,
     ) -> ReviewedPlan:
         rechecked_agents: list[str] = []
         for attempt in range(1, self._MAX_ATTEMPTS + 1):
-            itinerary = self._planner.plan(request, preferred_spot_id, preserved_spot_ids)
+            itinerary = self._planner.plan(
+                request,
+                preferred_spot_id,
+                preserved_spot_ids,
+                preserved_spot_order=preserved_spot_order,
+            )
             review = self._reviewer.review(itinerary, request).model_copy(
                 update={"attempts": attempt, "rechecked_agents": rechecked_agents}
             )
@@ -49,7 +55,11 @@ class ReviewCoordinator:
                     )
                 )
         alternative = self._plan_meal_alternative(
-            request, preferred_spot_id, preserved_spot_ids, review
+            request,
+            preferred_spot_id,
+            preserved_spot_ids,
+            preserved_spot_order,
+            review,
         )
         if alternative is not None:
             return alternative
@@ -63,6 +73,7 @@ class ReviewCoordinator:
         request: TripRequest,
         preferred_spot_id: str | None,
         preserved_spot_ids: set[str] | None,
+        preserved_spot_order: list[str] | None,
         strict_review: PlanReview,
     ) -> ReviewedPlan | None:
         if request.requested_meal_terms:
@@ -93,6 +104,7 @@ class ReviewCoordinator:
                 preferred_spot_id,
                 preserved_spot_ids,
                 allow_constrained_estimated_meal=True,
+                preserved_spot_order=preserved_spot_order,
             )
             if not any(item.kind == "meal" for item in itinerary.items):
                 continue

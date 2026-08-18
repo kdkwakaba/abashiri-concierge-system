@@ -49,9 +49,14 @@ class ItineraryPlanner:
         preferred_spot_id: str | None = None,
         preserved_spot_ids: set[str] | None = None,
         allow_constrained_estimated_meal: bool = False,
+        preserved_spot_order: list[str] | None = None,
     ) -> Itinerary:
         randomizer = Random(request.recommendation_seed)
         preferred_spot_ids = set(preserved_spot_ids or ())
+        preserved_order = {
+            spot_id: index
+            for index, spot_id in enumerate(preserved_spot_order or [])
+        }
         selected_spot_id = preferred_spot_id or request.preferred_spot_id
         excluded: list[ExcludedCandidate] = []
         candidates: list[Spot] = []
@@ -73,6 +78,7 @@ class ItineraryPlanner:
                 spot.id == selected_spot_id,
                 spot.id in preferred_spot_ids,
                 self._score(spot, request),
+                -preserved_order.get(spot.id, len(preserved_order)),
             ),
             reverse=True,
         )

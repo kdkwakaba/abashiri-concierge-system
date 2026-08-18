@@ -314,7 +314,7 @@ def test_replan_meal_preferences_change_across_follow_up_requests() -> None:
     assert second.request.interests == {"view", "food"}
     if second.review.issues:
         assert second.missing_information == [
-            "希望条件の一部を満たせないため、旅程の確認が必要です"
+            "指定条件をすべて満たす旅程は見つからなかったため、直前の旅程を表示しています"
         ]
 
 
@@ -404,6 +404,35 @@ def test_replan_without_schedule_instruction_keeps_existing_dates_and_schedule()
     ]
 
 
+def test_replan_keeps_existing_visit_order_when_only_meal_condition_changes() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="景色と食事を楽しみたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"view", "food"},
+        recommendation_seed=123,
+    )
+    previous_itinerary = service._planner.plan(request)
+    previous_visit_order = [
+        item.spot.id for item in previous_itinerary.items if item.kind == "visit"
+    ]
+
+    result = service.replan(
+        ReplanRequest(
+            request=request,
+            update_message="海鮮以外の食事に変更してください",
+            previous_itinerary=previous_itinerary,
+        )
+    )
+
+    current_visit_order = [
+        item.spot.id for item in result.itinerary.items if item.kind == "visit"
+    ]
+    assert current_visit_order == previous_visit_order
+
+
 def test_replan_applies_meal_change_while_preserving_requested_sightseeing() -> None:
     service = TripService()
     request = TripRequest(
@@ -428,6 +457,8 @@ def test_replan_applies_meal_change_while_preserving_requested_sightseeing() -> 
     )
 
     assert result.request.required_meal_tags == {"meat"}
+    assert result.itinerary == previous_itinerary
+    assert result.missing_information
     current_visit_ids = {
         item.spot.id for item in result.itinerary.items if item.kind == "visit"
     }
