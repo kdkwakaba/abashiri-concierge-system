@@ -287,4 +287,55 @@ describe("App", () => {
     ));
     expect(screen.getAllByRole("heading", { name: "天都山展望台" })).not.toHaveLength(0);
   });
+
+  it("renders the latest result after two consecutive replans", async () => {
+    const firstReplan = {
+      ...itinerary,
+      request: { ...itinerary.request, avoided_meal_tags: ["seafood"] },
+      itinerary: {
+        ...itinerary.itinerary,
+        items: [{ ...itinerary.itinerary.items[0] }, {
+          ...itinerary.itinerary.items[0],
+          spot: { ...itinerary.itinerary.items[0].spot, id: "estimated-meal", name: "食事（店舗未指定）" },
+          kind: "meal",
+        }],
+      },
+      diff: { added_spot_ids: [], removed_spot_ids: [], agent_recommendations: [] },
+      review: { attempts: 4, rechecked_agents: ["food"], issues: [{ type: "meal_preference", message: "希望する食事内容に合う店舗を確保できませんでした" }] },
+      missing_information: [],
+    };
+    const secondReplan = {
+      ...firstReplan,
+      request: { ...itinerary.request, avoided_meal_tags: [], required_meal_tags: ["meat"] },
+      itinerary: {
+        ...itinerary.itinerary,
+        items: [{ ...itinerary.itinerary.items[0] }, {
+          ...itinerary.itinerary.items[0],
+          spot: { ...itinerary.itinerary.items[0].spot, id: "meat-meal", name: "肉料理の店" },
+          kind: "meal",
+        }],
+      },
+      review: { attempts: 1, rechecked_agents: [], issues: [] },
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(`event: itinerary\ndata: ${JSON.stringify(itinerary)}\n\n`, { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(firstReplan), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(secondReplan), { status: 200 }));
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), { target: { value: "食事も楽しみたいです" } });
+    fireEvent.click(screen.getByRole("button", { name: "旅を相談する" }));
+    await screen.findByRole("heading", { name: "旅のしおり" });
+    fireEvent.change(screen.getByRole("textbox", { name: "再計画条件" }), { target: { value: "海鮮を避けてください" } });
+    fireEvent.click(screen.getByRole("button", { name: "この条件で見直す" }));
+    await screen.findByRole("heading", { name: "食事（店舗未指定）" });
+    fireEvent.change(screen.getByRole("textbox", { name: "再計画条件" }), { target: { value: "肉料理に変更してください" } });
+    fireEvent.click(screen.getByRole("button", { name: "この条件で見直す" }));
+
+    expect(await screen.findByRole("heading", { name: "肉料理の店" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "食事（店舗未指定）" })).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const lastRequest = JSON.parse(String(fetchMock.mock.calls[2][1]?.body));
+    expect(lastRequest.previous_itinerary.items.some((item: { spot: { id: string } }) => item.spot.id === "estimated-meal")).toBe(true);
+  });
 });

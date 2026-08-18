@@ -70,7 +70,13 @@ class Replanner:
                 "preferred_spot_id": preferred_spot_id,
             }
         )
-        preserved_spot_ids = {item.spot.id for item in old_plan.items if item.kind == "visit"}
+        preserved_spot_ids = self._preserved_spot_ids(
+            old_plan,
+            replan_request.request,
+            request,
+            extracted,
+            preferred_spot_id,
+        )
         reviewed_plan = self._review_coordinator.plan(
             request, preferred_spot_id, preserved_spot_ids
         )
@@ -80,6 +86,15 @@ class Replanner:
             if issues:
                 raise ValueError("; ".join(issues))
         itinerary = new_plan or old_plan
+        missing_information = []
+        if new_plan is None:
+            missing_information.append(
+                "指定条件をすべて満たす旅程は見つからなかったため、直前の旅程を表示しています"
+            )
+        elif reviewed_plan.review.issues:
+            missing_information.append(
+                "希望条件の一部を満たせないため、旅程の確認が必要です"
+            )
         old_ids = {item.spot.id for item in old_plan.items}
         new_ids = {item.spot.id for item in itinerary.items}
         return ReplanResponse(
@@ -91,15 +106,49 @@ class Replanner:
                 rescheduled_spot_ids=self._rescheduled_spot_ids(old_plan, itinerary),
                 agent_recommendations=recommendations,
             ),
-            missing_information=(
-                []
-                if new_plan is not None
-                else [
-                    "指定条件をすべて満たす旅程は見つからなかったため、直前の旅程を表示しています"
-                ]
-            ),
+            missing_information=missing_information,
             review=reviewed_plan.review,
         )
+
+    @staticmethod
+    def _preserved_spot_ids(
+        old_plan: Itinerary,
+        previous_request: TripRequest,
+        updated_request: TripRequest,
+        extracted: ExtractedConditions,
+        preferred_spot_id: str | None,
+    ) -> set[str]:
+        preserved = {
+            item.spot.id
+            for item in old_plan.items
+            if item.kind == "visit" and item.spot.id != preferred_spot_id
+        }
+        if extracted.walking_load is not None:
+            preserved = {
+                item.spot.id
+                for item in old_plan.items
+                if item.kind == "visit"
+                and item.spot.id != preferred_spot_id
+                and (item.spot.indoor or item.spot.visit_minutes <= 60)
+            }
+        if updated_request.prefer_indoor and not previous_request.prefer_indoor:
+            preserved = {
+                item.spot.id
+                for item in old_plan.items
+                if item.kind == "visit"
+                and item.spot.id != preferred_spot_id
+                and item.spot.indoor
+            }
+        new_interests = set(updated_request.interests) - set(previous_request.interests)
+        if new_interests:
+            preserved = {
+                item.spot.id
+                for item in old_plan.items
+                if item.kind == "visit"
+                and item.spot.id != preferred_spot_id
+                and bool(item.spot.categories & new_interests)
+            }
+        return preserved
 
     @staticmethod
     def _rescheduled_spot_ids(old_plan: Itinerary, new_plan: Itinerary) -> list[str]:

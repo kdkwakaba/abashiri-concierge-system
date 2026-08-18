@@ -252,6 +252,72 @@ def test_replan_with_a_selected_alternative_keeps_other_existing_visits() -> Non
     assert previous_visit_ids & current_visit_ids
 
 
+def test_replan_selected_alternative_replaces_the_target_after_multiple_replans() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="景色を見たい",
+        start_at=datetime(2026, 8, 6, 9, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"view"},
+        recommendation_seed=1,
+    )
+    first_itinerary = service._planner.plan(request)
+    first_replacement = first_itinerary.alternatives[0]
+    first = service.replan(
+        ReplanRequest(
+            request=request,
+            update_message="雨が降ってきました",
+            previous_itinerary=first_itinerary,
+        )
+    )
+    second_replacement = first.itinerary.alternatives[0]
+
+    result = service.replan(
+        ReplanRequest(
+            request=first.request,
+            update_message="この候補に入れ替えてください",
+            replacement_spot_id=second_replacement.spot.id,
+            previous_itinerary=first.itinerary,
+        )
+    )
+
+    current_visit_ids = {
+        item.spot.id for item in result.itinerary.items if item.kind == "visit"
+    }
+    assert second_replacement.spot.id in current_visit_ids
+    assert result.diff.added_spot_ids or result.diff.removed_spot_ids
+    assert first_replacement.spot.id != second_replacement.spot.id or result.diff.added_spot_ids
+
+
+def test_replan_meal_preferences_change_across_follow_up_requests() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="景色と食事を楽しみたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"view", "food"},
+        recommendation_seed=123,
+    )
+    first = service.replan(ReplanRequest(request=request, update_message="海鮮は避けてください"))
+    second = service.replan(
+        ReplanRequest(
+            request=first.request,
+            previous_itinerary=first.itinerary,
+            update_message="食事を肉料理に変更してください",
+        )
+    )
+
+    assert second.request.avoided_meal_tags == set()
+    assert second.request.required_meal_tags == {"meat"}
+    assert second.request.interests == {"view", "food"}
+    if second.review.issues:
+        assert second.missing_information == [
+            "希望条件の一部を満たせないため、旅程の確認が必要です"
+        ]
+
+
 def test_replan_with_a_named_spot_keeps_other_existing_visits() -> None:
     service = TripService()
     request = TripRequest(
@@ -368,7 +434,10 @@ def test_replan_applies_meal_change_while_preserving_requested_sightseeing() -> 
     assert current_visit_ids == previous_visit_ids
     meals = [item for item in result.itinerary.items if item.kind == "meal"]
     if result.missing_information:
-        assert "直前の旅程を表示しています" in result.missing_information[0]
+        assert any(
+            phrase in result.missing_information[0]
+            for phrase in ("確認が必要です", "直前の旅程を表示しています")
+        )
     elif meals:
         if not all("meat" in item.spot.meal_tags for item in meals):
             assert any(issue.type.value == "meal_preference" for issue in result.review.issues)
