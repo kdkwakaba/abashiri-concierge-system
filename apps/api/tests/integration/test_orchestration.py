@@ -1,6 +1,13 @@
 from datetime import datetime
 
-from abashiri.domain.models import PlanReview, ReplanRequest, TravelMode, TripRequest, WalkingLoad
+from abashiri.domain.models import (
+    MealPeriod,
+    PlanReview,
+    ReplanRequest,
+    TravelMode,
+    TripRequest,
+    WalkingLoad,
+)
 from abashiri.orchestration.review_coordinator import ReviewedPlan
 from abashiri.services.trip_service import TripService
 
@@ -111,6 +118,32 @@ def test_replan_replaces_the_meal_period_for_a_follow_up_request() -> None:
 
     assert {period.value for period in first.request.requested_meal_periods} == {"lunch"}
     assert {period.value for period in result.request.requested_meal_periods} == {"dinner"}
+
+
+def test_replan_meal_change_keeps_the_other_existing_meal_period() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="ランチと夕飯を食べたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.CAR},
+        requested_meal_periods={MealPeriod.LUNCH, MealPeriod.DINNER},
+        recommendation_seed=123,
+    )
+    previous_itinerary = service._planner.plan(request)
+
+    result = service.replan(
+        ReplanRequest(
+            request=request,
+            update_message="ランチを肉料理に変更してください",
+            previous_itinerary=previous_itinerary,
+        )
+    )
+
+    assert result.request.requested_meal_periods == {
+        MealPeriod.LUNCH,
+        MealPeriod.DINNER,
+    }
 
 
 def test_replan_applies_freeform_budget_and_return_time_conditions() -> None:

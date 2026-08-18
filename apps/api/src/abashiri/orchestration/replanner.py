@@ -5,6 +5,7 @@ from datetime import timedelta
 from abashiri.agents.concierge import Concierge, ExtractedConditions
 from abashiri.domain.models import (
     Itinerary,
+    MealPeriod,
     ReplanningDiff,
     ReplanRequest,
     ReplanResponse,
@@ -61,7 +62,11 @@ class Replanner:
                 "required_meal_tags": required_tags,
                 "requested_meal_terms": requested_terms,
                 "requested_meal_periods": (
-                    extracted.requested_meal_periods
+                    self._updated_meal_periods(
+                        old_plan,
+                        replan_request.request.requested_meal_periods,
+                        extracted,
+                    )
                     if extracted.replace_meal_preferences
                     else set(replan_request.request.requested_meal_periods)
                     | extracted.requested_meal_periods
@@ -117,6 +122,24 @@ class Replanner:
             missing_information=missing_information,
             review=reviewed_plan.review,
         )
+
+    @staticmethod
+    def _updated_meal_periods(
+        old_plan: Itinerary,
+        previous_periods: set[MealPeriod],
+        extracted: ExtractedConditions,
+    ) -> set[MealPeriod]:
+        if not extracted.requested_meal_periods:
+            return set(previous_periods)
+        observed_periods = {
+            MealPeriod.LUNCH if item.start_at.hour < 15 else MealPeriod.DINNER
+            for item in old_plan.items
+            if item.kind == "meal" and item.spot.id != "estimated-meal"
+        }
+        existing_periods = set(previous_periods) | observed_periods
+        if len(existing_periods) > 1:
+            return existing_periods | extracted.requested_meal_periods
+        return set(extracted.requested_meal_periods)
 
     @staticmethod
     def _preserved_spot_ids(
