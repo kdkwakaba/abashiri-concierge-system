@@ -50,6 +50,7 @@ class ItineraryPlanner:
         preserved_spot_ids: set[str] | None = None,
         allow_constrained_estimated_meal: bool = False,
         preserved_spot_order: list[str] | None = None,
+        preserved_meal_spot_ids: dict[MealPeriod, str] | None = None,
     ) -> Itinerary:
         randomizer = Random(request.recommendation_seed)
         preferred_spot_ids = set(preserved_spot_ids or ())
@@ -57,11 +58,12 @@ class ItineraryPlanner:
             spot_id: index
             for index, spot_id in enumerate(preserved_spot_order or [])
         }
+        preserved_meals = dict(preserved_meal_spot_ids or {})
         selected_spot_id = preferred_spot_id or request.preferred_spot_id
         excluded: list[ExcludedCandidate] = []
         candidates: list[Spot] = []
         for spot in self._spots:
-            reason = self._exclusion_reason(spot, request)
+            reason = self._exclusion_reason(spot, request, set(preserved_meals.values()))
             if reason:
                 excluded.append(
                     ExcludedCandidate(spot_id=spot.id, spot_name=spot.name, reason=reason)
@@ -124,7 +126,7 @@ class ItineraryPlanner:
                 )
                 > meal_target
             ):
-                meal_item = self._schedule_meal(
+                meal_item = self._schedule_meal_for_period(
                     meal_candidates,
                     request,
                     current_time,
@@ -134,7 +136,8 @@ class ItineraryPlanner:
                     current_spot,
                     randomizer,
                     self._preferred_spot_for_meal(preferred_spot_id, request, meal_target),
-                    require_substantial_meal=meal_target.hour >= 15,
+                    meal_target.hour >= 15,
+                    preserved_meals,
                 )
                 meal_item = meal_item or self._estimated_meal(
                     request, current_time, meal_target, allow_constrained_estimated_meal
@@ -233,7 +236,7 @@ class ItineraryPlanner:
                 visits_on_day += 1
 
         if meal_target is not None and not meal_scheduled:
-            meal_item = self._schedule_meal(
+            meal_item = self._schedule_meal_for_period(
                 meal_candidates,
                 request,
                 current_time,
@@ -243,7 +246,8 @@ class ItineraryPlanner:
                 current_spot,
                 randomizer,
                 self._preferred_spot_for_meal(preferred_spot_id, request, meal_target),
-                require_substantial_meal=meal_target.hour >= 15,
+                meal_target.hour >= 15,
+                preserved_meals,
             )
             meal_item = meal_item or self._estimated_meal(
                 request, current_time, meal_target, allow_constrained_estimated_meal
@@ -278,7 +282,7 @@ class ItineraryPlanner:
         ):
             dinner_target = self._dinner_target(request, current_time)
         if dinner_target is not None:
-            dinner_item = self._schedule_meal(
+            dinner_item = self._schedule_meal_for_period(
                 meal_candidates,
                 request,
                 current_time,
@@ -288,7 +292,8 @@ class ItineraryPlanner:
                 current_spot,
                 randomizer,
                 self._preferred_spot_for_meal(preferred_spot_id, request, dinner_target),
-                require_substantial_meal=True,
+                True,
+                preserved_meals,
             )
             dinner_item = dinner_item or self._estimated_meal(
                 request, current_time, dinner_target, allow_constrained_estimated_meal
@@ -382,6 +387,58 @@ class ItineraryPlanner:
             selection_reason="旅程の観光先と入れ替えても、営業時間・予算・移動時間の条件を満たします。",
         )
 
+    def _schedule_meal_for_period(
+        self,
+        candidates: list[Spot],
+        request: TripRequest,
+        current_time: datetime,
+        total_cost: int,
+        target: datetime,
+        excluded: list[ExcludedCandidate],
+        current_spot: Spot | None,
+        randomizer: Random,
+        preferred_spot_id: str | None,
+        require_substantial_meal: bool,
+        preserved_meals: dict[MealPeriod, str],
+    ) -> ItineraryItem | None:
+        pinned_spot_id = preserved_meals.get(self._meal_period_of(target))
+        if preferred_spot_id is not None and any(
+            spot.id == preferred_spot_id for spot in candidates
+        ):
+            pinned_spot_id = None
+        if pinned_spot_id is not None:
+            preserved_item = self._schedule_meal(
+                candidates,
+                request,
+                current_time,
+                total_cost,
+                target,
+                excluded,
+                current_spot,
+                randomizer,
+                preferred_spot_id,
+                require_substantial_meal,
+                pinned_spot_id,
+            )
+            if preserved_item is not None:
+                return preserved_item
+        return self._schedule_meal(
+            candidates,
+            request,
+            current_time,
+            total_cost,
+            target,
+            excluded,
+            current_spot,
+            randomizer,
+            preferred_spot_id,
+            require_substantial_meal,
+        )
+
+    @staticmethod
+    def _meal_period_of(target: datetime) -> MealPeriod:
+        return MealPeriod.LUNCH if target.hour < 15 else MealPeriod.DINNER
+
     def _schedule_meal(
         self,
         candidates: list[Spot],
@@ -394,25 +451,31 @@ class ItineraryPlanner:
         randomizer: Random,
         preferred_spot_id: str | None = None,
         require_substantial_meal: bool = False,
+        pinned_spot_id: str | None = None,
     ) -> ItineraryItem | None:
         shuffled_candidates = candidates.copy()
         randomizer.shuffle(shuffled_candidates)
+        if pinned_spot_id is not None:
+            shuffled_candidates = [
+                spot for spot in shuffled_candidates if spot.id == pinned_spot_id
+            ]
         shuffled_candidates.sort(key=lambda spot: spot.id == preferred_spot_id, reverse=True)
         for spot in shuffled_candidates:
-            if require_substantial_meal and not self._is_substantial_meal(spot):
-                if not any(candidate.spot_id == spot.id for candidate in excluded):
-                    excluded.append(self._excluded(spot, "夕食向けの食事を提供していません"))
-                continue
-            if spot.meal_tags & request.avoided_meal_tags:
-                continue
-            if not request.required_meal_tags <= spot.meal_tags:
-                if not any(candidate.spot_id == spot.id for candidate in excluded):
-                    excluded.append(self._excluded(spot, "希望する食事内容に合いません"))
-                continue
-            if not self._matches_requested_meal_terms(spot, request.requested_meal_terms):
-                if not any(candidate.spot_id == spot.id for candidate in excluded):
-                    excluded.append(self._excluded(spot, "希望する料理を提供していません"))
-                continue
+            if pinned_spot_id is None:
+                if require_substantial_meal and not self._is_substantial_meal(spot):
+                    if not any(candidate.spot_id == spot.id for candidate in excluded):
+                        excluded.append(self._excluded(spot, "夕食向けの食事を提供していません"))
+                    continue
+                if spot.meal_tags & request.avoided_meal_tags:
+                    continue
+                if not request.required_meal_tags <= spot.meal_tags:
+                    if not any(candidate.spot_id == spot.id for candidate in excluded):
+                        excluded.append(self._excluded(spot, "希望する食事内容に合いません"))
+                    continue
+                if not self._matches_requested_meal_terms(spot, request.requested_meal_terms):
+                    if not any(candidate.spot_id == spot.id for candidate in excluded):
+                        excluded.append(self._excluded(spot, "希望する料理を提供していません"))
+                    continue
             travel = self._travel(current_spot, spot, request.travel_modes, current_time)
             if travel is None:
                 if not any(candidate.spot_id == spot.id for candidate in excluded):
@@ -700,9 +763,13 @@ class ItineraryPlanner:
         return 1.25 * 6371 * 2 * asin(sqrt(haversine))
 
     @staticmethod
-    def _exclusion_reason(spot: Spot, request: TripRequest) -> str | None:
+    def _exclusion_reason(
+        spot: Spot, request: TripRequest, exempt_meal_spot_ids: set[str] | None = None
+    ) -> str | None:
         if spot.id in request.visited_spot_ids:
             return "訪問済みのため除外しました"
+        if spot.id in (exempt_meal_spot_ids or set()):
+            return None
         if spot.meal_tags & request.avoided_meal_tags:
             return "食事制約に合いません"
         if "food" in spot.categories and not request.required_meal_tags <= spot.meal_tags:

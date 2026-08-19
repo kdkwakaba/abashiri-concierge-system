@@ -593,6 +593,50 @@ def test_planner_estimates_a_meal_after_three_visits() -> None:
     assert itinerary.total_cost_yen == 3000
 
 
+def test_planner_applies_meal_constraints_only_to_the_period_being_changed() -> None:
+    def restaurant(spot_id: str, name: str, meal_tags: set[str]) -> Spot:
+        return Spot(
+            id=spot_id,
+            name=name,
+            description=f"{name}です。",
+            categories={"food"},
+            meal_tags=meal_tags,
+            latitude=44.0206,
+            longitude=144.2697,
+            open_time=time(11, 0),
+            close_time=time(21, 0),
+            visit_minutes=60,
+            price_yen=1500,
+            source=Source(
+                name="テスト",
+                url="https://example.com",
+                retrieved_at=datetime(2026, 8, 6, 9, 0),
+            ),
+        )
+
+    spots = [
+        restaurant("seafood-diner", "海鮮食堂", {"seafood"}),
+        restaurant("meat-diner", "肉料理店", {"meat"}),
+    ]
+    request = TripRequest(
+        message="昼食と夕食を食べたい",
+        start_at=datetime(2026, 8, 6, 11, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.WALK},
+        interests={"food"},
+        required_meal_tags={"meat"},
+        requested_meal_periods={MealPeriod.LUNCH, MealPeriod.DINNER},
+    )
+
+    itinerary = ItineraryPlanner(spots).plan(
+        request,
+        preserved_meal_spot_ids={MealPeriod.LUNCH: "seafood-diner"},
+    )
+
+    meals = [item for item in itinerary.items if item.kind == "meal"]
+    assert [item.spot.id for item in meals] == ["seafood-diner", "meat-diner"]
+
+
 def test_planner_excludes_a_restaurant_that_cannot_finish_before_closing() -> None:
     restaurant = Spot(
         id="closing-soon-restaurant",

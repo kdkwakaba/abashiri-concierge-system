@@ -1,6 +1,12 @@
 from dataclasses import dataclass
 
-from abashiri.domain.models import Itinerary, PlanReview, ReviewIssueType, TripRequest
+from abashiri.domain.models import (
+    Itinerary,
+    MealPeriod,
+    PlanReview,
+    ReviewIssueType,
+    TripRequest,
+)
 from abashiri.orchestration.router import RecommendationRouter
 from abashiri.planning.itinerary_planner import ItineraryPlanner
 from abashiri.planning.reviewer import ItineraryReviewer
@@ -33,6 +39,7 @@ class ReviewCoordinator:
         preferred_spot_id: str | None = None,
         preserved_spot_ids: set[str] | None = None,
         preserved_spot_order: list[str] | None = None,
+        preserved_meal_spot_ids: dict[MealPeriod, str] | None = None,
     ) -> ReviewedPlan:
         rechecked_agents: list[str] = []
         for attempt in range(1, self._MAX_ATTEMPTS + 1):
@@ -41,6 +48,7 @@ class ReviewCoordinator:
                 preferred_spot_id,
                 preserved_spot_ids,
                 preserved_spot_order=preserved_spot_order,
+                preserved_meal_spot_ids=preserved_meal_spot_ids,
             )
             review = self._reviewer.review(itinerary, request).model_copy(
                 update={"attempts": attempt, "rechecked_agents": rechecked_agents}
@@ -60,6 +68,7 @@ class ReviewCoordinator:
             preserved_spot_ids,
             preserved_spot_order,
             review,
+            preserved_meal_spot_ids,
         )
         if alternative is not None:
             return alternative
@@ -75,6 +84,7 @@ class ReviewCoordinator:
         preserved_spot_ids: set[str] | None,
         preserved_spot_order: list[str] | None,
         strict_review: PlanReview,
+        preserved_meal_spot_ids: dict[MealPeriod, str] | None = None,
     ) -> ReviewedPlan | None:
         if request.requested_meal_terms:
             return None
@@ -105,6 +115,7 @@ class ReviewCoordinator:
                 preserved_spot_ids,
                 allow_constrained_estimated_meal=True,
                 preserved_spot_order=preserved_spot_order,
+                preserved_meal_spot_ids=preserved_meal_spot_ids,
             )
             if not any(item.kind == "meal" for item in itinerary.items):
                 continue

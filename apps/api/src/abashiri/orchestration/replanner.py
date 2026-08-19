@@ -92,6 +92,7 @@ class Replanner:
             preferred_spot_id,
             preserved_spot_ids,
             preserved_spot_order,
+            self._preserved_meal_spot_ids(old_plan, extracted),
         )
         new_plan = reviewed_plan.itinerary
         if new_plan is not None:
@@ -122,6 +123,34 @@ class Replanner:
             missing_information=missing_information,
             review=reviewed_plan.review,
         )
+
+    @staticmethod
+    def _preserved_meal_spot_ids(
+        old_plan: Itinerary, extracted: ExtractedConditions
+    ) -> dict[MealPeriod, str]:
+        """Keep the meals the traveller did not ask to change."""
+        observed: dict[MealPeriod, str] = {}
+        for item in old_plan.items:
+            if item.kind != "meal" or item.spot.id == "estimated-meal":
+                continue
+            period = MealPeriod.LUNCH if item.start_at.hour < 15 else MealPeriod.DINNER
+            observed[period] = item.spot.id
+        changes_meals = bool(
+            extracted.replace_meal_preferences
+            or extracted.required_meal_tags
+            or extracted.avoided_meal_tags
+            or extracted.requested_meal_terms
+            or extracted.requested_meal_periods
+        )
+        if not changes_meals:
+            return observed
+        if not extracted.requested_meal_periods:
+            return {}
+        return {
+            period: spot_id
+            for period, spot_id in observed.items()
+            if period not in extracted.requested_meal_periods
+        }
 
     @staticmethod
     def _updated_meal_periods(
