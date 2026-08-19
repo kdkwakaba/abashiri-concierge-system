@@ -129,7 +129,26 @@ class VisitAbashiriProvider:
     def _meal_tags(text: str) -> set[str]:
         normalized = text.casefold()
         seafood_words = ("seafood", "sushi", "crab", "scallop", "fish", "寿司", "海鮮", "カニ")
-        return {"seafood"} if any(word in normalized for word in seafood_words) else set()
+        meat_words = (
+            "meat",
+            "steak",
+            "yakiniku",
+            "jingisukan",
+            "肉",
+            "ステーキ",
+            "焼肉",
+            "ジンギスカン",
+            "ハンバーグ",
+            "とんかつ",
+            "からあげ",
+            "唐揚げ",
+        )
+        tags = set()
+        if any(word in normalized for word in seafood_words):
+            tags.add("seafood")
+        if any(word in normalized for word in meat_words):
+            tags.add("meat")
+        return tags
 
     @classmethod
     def _available_months(cls, category: str, text: str) -> set[int]:

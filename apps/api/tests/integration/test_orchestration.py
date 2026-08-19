@@ -146,6 +146,36 @@ def test_replan_meal_change_keeps_the_other_existing_meal_period() -> None:
     }
 
 
+def test_replan_applies_the_meal_change_even_when_some_conditions_stay_unmet() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="景色と食事を楽しみたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"view", "food"},
+        recommendation_seed=123,
+    )
+    previous_itinerary = service._planner.plan(request)
+    previous_meal_ids = [
+        item.spot.id for item in previous_itinerary.items if item.kind == "meal"
+    ]
+
+    result = service.replan(
+        ReplanRequest(
+            request=request,
+            update_message="ランチを肉料理に変更してください",
+            previous_itinerary=previous_itinerary,
+        )
+    )
+
+    current_meal_ids = [item.spot.id for item in result.itinerary.items if item.kind == "meal"]
+    assert current_meal_ids != previous_meal_ids
+    assert result.missing_information == [
+        "希望条件の一部を満たせないため、旅程の確認が必要です"
+    ]
+
+
 def test_replan_applies_freeform_budget_and_return_time_conditions() -> None:
     request = TripRequest(
         message="景色を見たい",
@@ -346,9 +376,11 @@ def test_replan_meal_preferences_change_across_follow_up_requests() -> None:
     assert second.request.required_meal_tags == {"meat"}
     assert second.request.interests == {"view", "food"}
     if second.review.issues:
-        assert second.missing_information == [
-            "指定条件をすべて満たす旅程は見つからなかったため、直前の旅程を表示しています"
-        ]
+        assert second.missing_information
+        assert second.missing_information[0] in {
+            "希望条件の一部を満たせないため、旅程の確認が必要です",
+            "指定条件をすべて満たす旅程は見つからなかったため、直前の旅程を表示しています",
+        }
 
 
 def test_replan_with_a_named_spot_keeps_other_existing_visits() -> None:
@@ -490,8 +522,6 @@ def test_replan_applies_meal_change_while_preserving_requested_sightseeing() -> 
     )
 
     assert result.request.required_meal_tags == {"meat"}
-    assert result.itinerary == previous_itinerary
-    assert result.missing_information
     current_visit_ids = {
         item.spot.id for item in result.itinerary.items if item.kind == "visit"
     }

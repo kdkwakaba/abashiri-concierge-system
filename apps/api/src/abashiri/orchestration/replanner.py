@@ -93,7 +93,7 @@ class Replanner:
             preserved_spot_ids,
             preserved_spot_order,
         )
-        new_plan = reviewed_plan.itinerary if reviewed_plan.review.passed else None
+        new_plan = reviewed_plan.itinerary
         if new_plan is not None:
             issues = self._validator.validate(new_plan, request)
             if issues:

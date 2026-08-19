@@ -6,6 +6,13 @@ from abashiri.planning.itinerary_planner import ItineraryPlanner
 from abashiri.providers.visit_abashiri import VisitAbashiriProvider
 
 
+def test_visit_abashiri_provider_tags_meat_and_seafood_listings() -> None:
+    assert VisitAbashiriProvider._meal_tags("網走商店 ジンギスカンを提供") == {"meat"}
+    assert VisitAbashiriProvider._meal_tags("海鮮丼の店") == {"seafood"}
+    assert VisitAbashiriProvider._meal_tags("寿司と焼肉") == {"seafood", "meat"}
+    assert VisitAbashiriProvider._meal_tags("カフェ") == set()
+
+
 def test_visit_abashiri_provider_uses_verified_meal_listing_hours(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
