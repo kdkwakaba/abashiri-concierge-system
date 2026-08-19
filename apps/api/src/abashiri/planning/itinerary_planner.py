@@ -77,10 +77,10 @@ class ItineraryPlanner:
         randomizer.shuffle(meal_candidates)
         candidates.sort(
             key=lambda spot: (
-                spot.id == selected_spot_id,
-                spot.id in preferred_spot_ids,
-                self._score(spot, request),
+                spot.id == selected_spot_id and spot.id not in preserved_order,
+                spot.id == selected_spot_id or spot.id in preferred_spot_ids,
                 -preserved_order.get(spot.id, len(preserved_order)),
+                self._score(spot, request),
             ),
             reverse=True,
         )
@@ -768,6 +768,8 @@ class ItineraryPlanner:
     ) -> str | None:
         if spot.id in request.visited_spot_ids:
             return "訪問済みのため除外しました"
+        if spot.id in request.excluded_spot_ids:
+            return "旅程から外すご希望がありました"
         if spot.id in (exempt_meal_spot_ids or set()):
             return None
         if spot.meal_tags & request.avoided_meal_tags:

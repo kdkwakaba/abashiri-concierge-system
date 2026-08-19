@@ -18,6 +18,8 @@ from abashiri.planning.validator import ConstraintValidator
 
 
 class Replanner:
+    _CHANGE_INTENT = re.compile(r"変更|変え|替え|やめ|止め|外し|抜い|別の|違う|いらない|不要")
+
     def __init__(
         self,
         planner: ItineraryPlanner,
@@ -56,6 +58,19 @@ class Replanner:
             or self._planner.find_spot_id_in_message(replan_request.update_message)
             or replan_request.request.preferred_spot_id
         )
+        old_visit_ids = [item.spot.id for item in old_plan.items if item.kind == "visit"]
+        removed_spot_id = self._removed_spot_id(
+            old_visit_ids,
+            self._planner.find_spot_id_in_message(replan_request.update_message),
+            replan_request.update_message,
+            replan_request.replacement_spot_id,
+        )
+        if preferred_spot_id == removed_spot_id:
+            preferred_spot_id = replan_request.replacement_spot_id
+        excluded_spot_ids = set(replan_request.request.excluded_spot_ids)
+        if removed_spot_id is not None:
+            excluded_spot_ids.add(removed_spot_id)
+        excluded_spot_ids.discard(preferred_spot_id)
         request = request.model_copy(
             update={
                 "avoided_meal_tags": avoid_tags,
@@ -73,6 +88,7 @@ class Replanner:
                 ),
                 "interests": interests,
                 "preferred_spot_id": preferred_spot_id,
+                "excluded_spot_ids": excluded_spot_ids,
             }
         )
         preserved_spot_ids = self._preserved_spot_ids(
@@ -82,11 +98,10 @@ class Replanner:
             extracted,
             preferred_spot_id,
         )
-        preserved_spot_order = [
-            item.spot.id
-            for item in old_plan.items
-            if item.kind == "visit" and item.spot.id in preserved_spot_ids
-        ]
+        preserved_spot_ids.discard(removed_spot_id)
+        preserved_spot_order = self._preserved_spot_order(
+            old_visit_ids, preserved_spot_ids, removed_spot_id, preferred_spot_id
+        )
         reviewed_plan = self._review_coordinator.plan(
             request,
             preferred_spot_id,
@@ -123,6 +138,42 @@ class Replanner:
             missing_information=missing_information,
             review=reviewed_plan.review,
         )
+
+    @classmethod
+    def _removed_spot_id(
+        cls,
+        old_visit_ids: list[str],
+        named_spot_id: str | None,
+        update_message: str,
+        replacement_spot_id: str | None,
+    ) -> str | None:
+        """Identify which existing visit the traveller asked to swap out."""
+        if named_spot_id in old_visit_ids and cls._CHANGE_INTENT.search(update_message):
+            return named_spot_id
+        if (
+            replacement_spot_id is not None
+            and replacement_spot_id not in old_visit_ids
+            and old_visit_ids
+        ):
+            return old_visit_ids[-1]
+        return None
+
+    @staticmethod
+    def _preserved_spot_order(
+        old_visit_ids: list[str],
+        preserved_spot_ids: set[str],
+        removed_spot_id: str | None,
+        preferred_spot_id: str | None,
+    ) -> list[str]:
+        order: list[str] = []
+        for spot_id in old_visit_ids:
+            if spot_id == removed_spot_id:
+                if preferred_spot_id is not None and preferred_spot_id not in old_visit_ids:
+                    order.append(preferred_spot_id)
+                continue
+            if spot_id in preserved_spot_ids:
+                order.append(spot_id)
+        return order
 
     @staticmethod
     def _preserved_meal_spot_ids(

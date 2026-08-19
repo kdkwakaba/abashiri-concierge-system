@@ -116,6 +116,7 @@ class TripRequest(BaseModel):
     travel_modes: set[TravelMode] = Field(default_factory=lambda: {TravelMode.WALK})
     profile: TravelerProfile = TravelerProfile.FIRST_VISIT
     visited_spot_ids: set[str] = Field(default_factory=set)
+    excluded_spot_ids: set[str] = Field(default_factory=set)
     avoided_meal_tags: set[str] = Field(default_factory=set)
     required_meal_tags: set[str] = Field(default_factory=set)
     requested_meal_terms: set[str] = Field(default_factory=set)
