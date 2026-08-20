@@ -593,6 +593,14 @@ def test_planner_estimates_a_meal_after_three_visits() -> None:
     assert itinerary.total_cost_yen == 3000
 
 
+def test_planner_finds_a_spot_from_an_abbreviated_name() -> None:
+    planner = ItineraryPlanner(list_spots())
+
+    assert planner.find_spot_id_in_message("流氷館を別の観光地に変えて") == "drift-ice-museum"
+    assert planner.find_spot_id_in_message("監獄はやめてください") == "prison-museum"
+    assert planner.find_spot_id_in_message("網走を変えて") is None
+
+
 def test_planner_applies_meal_constraints_only_to_the_period_being_changed() -> None:
     def restaurant(spot_id: str, name: str, meal_tags: set[str]) -> Spot:
         return Spot(

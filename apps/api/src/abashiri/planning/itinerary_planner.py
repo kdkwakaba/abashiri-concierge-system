@@ -28,6 +28,8 @@ from abashiri.providers.transit_timetable import TransitTimetableProvider
 
 
 class ItineraryPlanner:
+    _MIN_PARTIAL_NAME_MATCH = 2
+
     def __init__(
         self, spots: list[Spot], transit_timetable: TransitTimetableProvider | None = None
     ) -> None:
@@ -35,13 +37,41 @@ class ItineraryPlanner:
         self._transit_timetable = transit_timetable
 
     def find_spot_id_in_message(self, message: str) -> str | None:
+        """Match a spot even when the traveller shortens or abbreviates its name."""
         normalized_message = self._normalize_spot_text(message)
-        matches = [
-            spot
-            for spot in self._spots
-            if self._normalize_spot_text(spot.name) in normalized_message
-        ]
-        return max(matches, key=lambda spot: len(spot.name)).id if matches else None
+        best_length = 0
+        matched_ids: list[str] = []
+        for spot in self._spots:
+            name = self._normalize_spot_text(spot.name)
+            if not name:
+                continue
+            if name in normalized_message:
+                matched = len(name)
+            else:
+                matched = self._longest_common_substring(name, normalized_message)
+                if matched < min(self._MIN_PARTIAL_NAME_MATCH, len(name)):
+                    continue
+            if matched > best_length:
+                best_length, matched_ids = matched, [spot.id]
+            elif matched == best_length:
+                matched_ids.append(spot.id)
+        return matched_ids[0] if len(matched_ids) == 1 else None
+
+    @staticmethod
+    def _longest_common_substring(left: str, right: str) -> int:
+        longest = 0
+        lengths = [0] * (len(right) + 1)
+        for left_index in range(1, len(left) + 1):
+            previous = 0
+            for right_index in range(1, len(right) + 1):
+                current = lengths[right_index]
+                if left[left_index - 1] == right[right_index - 1]:
+                    lengths[right_index] = previous + 1
+                    longest = max(longest, lengths[right_index])
+                else:
+                    lengths[right_index] = 0
+                previous = current
+        return longest
 
     def plan(
         self,

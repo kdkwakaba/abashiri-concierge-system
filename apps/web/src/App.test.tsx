@@ -260,6 +260,28 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "PDFでダウンロード" })).toHaveClass("pdf-download");
   });
 
+  it("scrolls to the replanning section from the adjust route button", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(
+      `event: itinerary\ndata: ${JSON.stringify(itinerary)}\n\n`, { status: 200 },
+    ));
+    const { container } = render(<App />);
+
+    fireEvent.change(screen.getByLabelText("出発地、使える時間、気になる景色や食事、移動のことを、ふだんの言葉で。"), {
+      target: { value: "流氷を見たいです" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "旅を相談する" }));
+
+    await screen.findByRole("heading", { name: "旅の途中でも、予定は変えられます。" });
+    const replanSection = container.querySelector(".replan") as HTMLElement;
+    const scrollIntoView = vi.fn();
+    replanSection.scrollIntoView = scrollIntoView;
+
+    fireEvent.click(screen.getByRole("button", { name: "旅程を調整する" }));
+
+    expect(scrollIntoView).toHaveBeenCalled();
+    expect(screen.getByLabelText("再計画条件")).toHaveFocus();
+  });
+
   it("sends the selected replacement candidate when replanning", async () => {
     const replanned = {
       ...itinerary,
