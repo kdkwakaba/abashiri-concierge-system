@@ -6,6 +6,16 @@ from abashiri.planning.itinerary_planner import ItineraryPlanner
 from abashiri.providers.visit_abashiri import VisitAbashiriProvider
 
 
+def test_visit_abashiri_provider_reads_activity_hours_and_duration() -> None:
+    page = (
+        "<p>営業時間 9:00～12:00</p><p>所要時間 約90分</p>"
+    )
+
+    assert VisitAbashiriProvider._parse_hours(page) == (time(9, 0), time(12, 0))
+    assert VisitAbashiriProvider._parse_duration_minutes(page) == 90
+    assert VisitAbashiriProvider._parse_hours("<p>体験の紹介</p>") is None
+
+
 def test_visit_abashiri_provider_tags_meat_and_seafood_listings() -> None:
     assert VisitAbashiriProvider._meal_tags("網走商店 ジンギスカンを提供") == {"meat"}
     assert VisitAbashiriProvider._meal_tags("海鮮丼の店") == {"seafood"}

@@ -1,3 +1,4 @@
+import re
 import unicodedata
 
 _MEAL_TERM_ALIASES = {
@@ -8,6 +9,8 @@ _MEAL_TERM_ALIASES = {
     "焼肉": ("焼肉", "やきにく", "焼き肉", "yakiniku"),
     "ステーキ": ("ステーキ", "すてーき", "steak"),
 }
+
+_NEGATION_PATTERN = r"(?:避け|苦手|以外|なし|抜き|除いて|やめ|ダメ|だめ|ng)"
 
 
 def normalize_meal_terms(terms: set[str] | list[str]) -> set[str]:
@@ -31,13 +34,23 @@ def normalize_meal_terms(terms: set[str] | list[str]) -> set[str]:
 
 
 def extract_meal_terms(text: str) -> set[str]:
-    """Return canonical meal terms mentioned in free-form text."""
+    """Return canonical meal terms mentioned in free-form text, ignoring negated ones."""
     normalized = _normalize_text(text)
     return {
         canonical
         for canonical, aliases in _MEAL_TERM_ALIASES.items()
         if any(_normalize_text(alias) in normalized for alias in aliases)
+        and not _is_negated(normalized, aliases)
     }
+
+
+def _is_negated(normalized_text: str, aliases: tuple[str, ...]) -> bool:
+    return any(
+        re.search(
+            rf"{re.escape(_normalize_text(alias))}.{{0,12}}{_NEGATION_PATTERN}", normalized_text
+        )
+        for alias in aliases
+    )
 
 
 def matches_meal_terms(name: str, description: str, tags: set[str], terms: set[str]) -> bool:

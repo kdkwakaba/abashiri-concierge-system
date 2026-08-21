@@ -108,7 +108,7 @@ class Concierge:
         avoids_seafood = bool(
             re.search(r"(?:海鮮|生もの).{0,12}(?:避け|苦手|以外|なし)", message)
         )
-        wants_seafood = bool(
+        wants_seafood = not avoids_seafood and bool(
             re.search(
                 r"(?:海鮮|寿司).{0,12}(?:食べ|希望|に変更|にして|が(?:いい|良い))", message
             )

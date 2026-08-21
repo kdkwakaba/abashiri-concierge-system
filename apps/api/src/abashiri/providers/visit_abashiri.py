@@ -46,7 +46,7 @@ class VisitAbashiriProvider:
                 name = listing.get("spotName", "").strip()
                 if not permalink or not name:
                     continue
-                hours, coordinates = self._listing_details(category, permalink)
+                hours, duration_minutes, coordinates = self._listing_details(permalink)
                 if category == "meal" and hours is None:
                     logger.warning("Skipping meal listing without verified hours: %s", name)
                     continue
@@ -67,7 +67,7 @@ class VisitAbashiriProvider:
                         categories={category_name, secondary_category},
                         open_time=hours[0] if hours else time(9, 0),
                         close_time=hours[1] if hours else time(17, 0),
-                        visit_minutes=visit_minutes,
+                        visit_minutes=duration_minutes or visit_minutes,
                         price_yen=price_yen,
                         latitude=coordinates[0] if coordinates else None,
                         longitude=coordinates[1] if coordinates else None,
@@ -85,30 +85,50 @@ class VisitAbashiriProvider:
         return spots
 
     def _listing_details(
-        self, category: str, permalink: str
-    ) -> tuple[tuple[time, time] | None, tuple[float, float] | None]:
+        self, permalink: str
+    ) -> tuple[tuple[time, time] | None, int | None, tuple[float, float] | None]:
         try:
             page = self._fetch_text(f"{self._base_url}{permalink}")
         except OSError as error:
             logger.warning("Unable to load Visit Abashiri listing details %s: %s", permalink, error)
-            return None, None
-        hours = self._parse_hours(page) if category == "meal" else None
-        return hours, self._parse_coordinates(page)
+            return None, None, None
+        return self._parse_hours(page), self._parse_duration_minutes(page), (
+            self._parse_coordinates(page)
+        )
 
     @staticmethod
     def _parse_hours(page: str) -> tuple[time, time] | None:
         text = unescape(re.sub(r"<[^>]+>", " ", page))
         match = re.search(
-            r"(?:営業時間|Business hours)\s*(\d{1,2}:\d{2})\s*[～〜~-]\s*(\d{1,2}:\d{2})",
+            r"(?:営業時間|開館時間|開園時間|受付時間|受付時間|利用時間|運航時間|体験時間"
+            r"|Business hours|Opening hours|Hours)\s*"
+            r"(\d{1,2}:\d{2})\s*[～〜~-]\s*(\d{1,2}:\d{2})",
             text,
             re.IGNORECASE,
         )
         if match is None:
             return None
         try:
-            return tuple(time.fromisoformat(value) for value in match.groups())  # type: ignore[return-value]
+            opens, closes = (
+                time(int(value.split(":")[0]), int(value.split(":")[1]))
+                for value in match.groups()
+            )
         except ValueError:
             return None
+        return (opens, closes)
+
+    @staticmethod
+    def _parse_duration_minutes(page: str) -> int | None:
+        text = unescape(re.sub(r"<[^>]+>", " ", page))
+        match = re.search(
+            r"(?:所要時間|所要|体験時間)\s*(?:は|：|:)?\s*約?\s*"
+            r"(?:(\d{1,2})\s*時間)?\s*(?:(\d{1,3})\s*分)?",
+            text,
+        )
+        if match is None or not any(match.groups()):
+            return None
+        minutes = int(match.group(1) or 0) * 60 + int(match.group(2) or 0)
+        return minutes if 0 < minutes <= 480 else None
 
     @staticmethod
     def _parse_coordinates(page: str) -> tuple[float, float] | None:

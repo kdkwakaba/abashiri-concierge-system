@@ -19,6 +19,17 @@ from abashiri.planning.validator import ConstraintValidator
 
 class Replanner:
     _CHANGE_INTENT = re.compile(r"変更|変え|替え|やめ|止め|外し|抜い|別の|違う|いらない|不要")
+    _MEAL_TERM_TAGS = {
+        "海鮮": {"seafood"},
+        "寿司": {"seafood"},
+        "焼肉": {"meat"},
+        "ステーキ": {"meat"},
+        "ジンギスカン": {"meat"},
+    }
+
+    @classmethod
+    def _meal_term_tags(cls, term: str) -> set[str]:
+        return cls._MEAL_TERM_TAGS.get(term, set())
 
     def __init__(
         self,
@@ -50,6 +61,10 @@ class Replanner:
         for recommendation in recommendations:
             avoid_tags.update(recommendation.avoided_meal_tags)
             prefer_indoor = prefer_indoor or recommendation.prefer_indoor
+        required_tags -= avoid_tags
+        requested_terms -= {
+            term for term in requested_terms if self._meal_term_tags(term) & avoid_tags
+        }
         interests = set(request.interests)
         if prefer_indoor:
             interests.add("indoor")
