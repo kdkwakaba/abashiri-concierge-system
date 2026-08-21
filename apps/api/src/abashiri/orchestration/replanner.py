@@ -53,39 +53,48 @@ class Replanner:
         interests = set(request.interests)
         if prefer_indoor:
             interests.add("indoor")
-        preferred_spot_id = (
-            replan_request.replacement_spot_id
-            or self._planner.find_spot_id_in_message(replan_request.update_message)
-            or replan_request.request.preferred_spot_id
-        )
         old_visit_ids = [item.spot.id for item in old_plan.items if item.kind == "visit"]
-        removed_spot_id = self._removed_spot_id(
+        named_spot_ids = self._planner.find_spot_ids_in_message(replan_request.update_message)
+        removed_spot_ids = self._removed_spot_ids(
             old_visit_ids,
-            self._planner.find_spot_id_in_message(replan_request.update_message),
+            named_spot_ids,
             replan_request.update_message,
             replan_request.replacement_spot_id,
         )
-        if preferred_spot_id == removed_spot_id:
+        preferred_spot_id = (
+            replan_request.replacement_spot_id
+            or next(
+                (spot_id for spot_id in named_spot_ids if spot_id not in removed_spot_ids), None
+            )
+            or replan_request.request.preferred_spot_id
+        )
+        if preferred_spot_id in removed_spot_ids:
             preferred_spot_id = replan_request.replacement_spot_id
-        excluded_spot_ids = set(replan_request.request.excluded_spot_ids)
-        if removed_spot_id is not None:
-            excluded_spot_ids.add(removed_spot_id)
+        excluded_spot_ids = set(replan_request.request.excluded_spot_ids) | removed_spot_ids
         excluded_spot_ids.discard(preferred_spot_id)
+        preserved_meal_spot_ids = (
+            self._preserved_meal_spot_ids(old_plan, extracted)
+            if replan_request.previous_itinerary is not None
+            else {}
+        )
+        requested_meal_periods = (
+            self._updated_meal_periods(
+                old_plan,
+                replan_request.request.requested_meal_periods,
+                extracted,
+            )
+            if extracted.replace_meal_preferences
+            else set(replan_request.request.requested_meal_periods)
+            | extracted.requested_meal_periods
+        )
+        if requested_meal_periods:
+            requested_meal_periods |= set(preserved_meal_spot_ids)
         request = request.model_copy(
             update={
                 "avoided_meal_tags": avoid_tags,
                 "required_meal_tags": required_tags,
                 "requested_meal_terms": requested_terms,
-                "requested_meal_periods": (
-                    self._updated_meal_periods(
-                        old_plan,
-                        replan_request.request.requested_meal_periods,
-                        extracted,
-                    )
-                    if extracted.replace_meal_preferences
-                    else set(replan_request.request.requested_meal_periods)
-                    | extracted.requested_meal_periods
-                ),
+                "requested_meal_periods": requested_meal_periods,
                 "interests": interests,
                 "preferred_spot_id": preferred_spot_id,
                 "excluded_spot_ids": excluded_spot_ids,
@@ -98,16 +107,16 @@ class Replanner:
             extracted,
             preferred_spot_id,
         )
-        preserved_spot_ids.discard(removed_spot_id)
+        preserved_spot_ids -= removed_spot_ids
         preserved_spot_order = self._preserved_spot_order(
-            old_visit_ids, preserved_spot_ids, removed_spot_id, preferred_spot_id
+            old_visit_ids, preserved_spot_ids, removed_spot_ids, preferred_spot_id
         )
         reviewed_plan = self._review_coordinator.plan(
             request,
             preferred_spot_id,
             preserved_spot_ids,
             preserved_spot_order,
-            self._preserved_meal_spot_ids(old_plan, extracted),
+            preserved_meal_spot_ids,
         )
         new_plan = reviewed_plan.itinerary
         if new_plan is not None:
@@ -140,35 +149,41 @@ class Replanner:
         )
 
     @classmethod
-    def _removed_spot_id(
+    def _removed_spot_ids(
         cls,
         old_visit_ids: list[str],
-        named_spot_id: str | None,
+        named_spot_ids: list[str],
         update_message: str,
         replacement_spot_id: str | None,
-    ) -> str | None:
-        """Identify which existing visit the traveller asked to swap out."""
-        if named_spot_id in old_visit_ids and cls._CHANGE_INTENT.search(update_message):
-            return named_spot_id
+    ) -> set[str]:
+        """Identify which existing visits the traveller asked to swap out."""
+        if cls._CHANGE_INTENT.search(update_message):
+            named = {spot_id for spot_id in named_spot_ids if spot_id in old_visit_ids}
+            if named:
+                return named
         if (
             replacement_spot_id is not None
             and replacement_spot_id not in old_visit_ids
             and old_visit_ids
         ):
-            return old_visit_ids[-1]
-        return None
+            return {old_visit_ids[-1]}
+        return set()
 
     @staticmethod
     def _preserved_spot_order(
         old_visit_ids: list[str],
         preserved_spot_ids: set[str],
-        removed_spot_id: str | None,
+        removed_spot_ids: set[str],
         preferred_spot_id: str | None,
     ) -> list[str]:
         order: list[str] = []
         for spot_id in old_visit_ids:
-            if spot_id == removed_spot_id:
-                if preferred_spot_id is not None and preferred_spot_id not in old_visit_ids:
+            if spot_id in removed_spot_ids:
+                if (
+                    preferred_spot_id is not None
+                    and preferred_spot_id not in old_visit_ids
+                    and preferred_spot_id not in order
+                ):
                     order.append(preferred_spot_id)
                 continue
             if spot_id in preserved_spot_ids:

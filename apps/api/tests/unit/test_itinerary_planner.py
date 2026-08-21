@@ -593,6 +593,35 @@ def test_planner_estimates_a_meal_after_three_visits() -> None:
     assert itinerary.total_cost_yen == 3000
 
 
+def test_planner_finds_every_spot_named_in_one_message() -> None:
+    planner = ItineraryPlanner(list_spots())
+
+    assert planner.find_spot_ids_in_message("流氷館と監獄を外してください") == [
+        "drift-ice-museum",
+        "prison-museum",
+    ]
+    assert planner.find_spot_ids_in_message("網走を変えて") == []
+
+
+def test_planner_does_not_repeat_a_similar_activity() -> None:
+    request = TripRequest(
+        message="博物館めぐりをしたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 18, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"museum", "history", "culture"},
+        recommendation_seed=7,
+    )
+
+    itinerary = ItineraryPlanner(list_spots()).plan(request)
+
+    themes = [
+        ItineraryPlanner._theme(item.spot) for item in itinerary.items if item.kind == "visit"
+    ]
+    assert themes
+    assert len(themes) == len(set(themes))
+
+
 def test_planner_finds_a_spot_from_an_abbreviated_name() -> None:
     planner = ItineraryPlanner(list_spots())
 

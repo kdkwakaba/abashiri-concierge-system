@@ -146,6 +146,34 @@ def test_replan_meal_change_keeps_the_other_existing_meal_period() -> None:
     }
 
 
+def test_replan_applies_every_change_requested_in_one_message() -> None:
+    service = TripService()
+    request = TripRequest(
+        message="観光と食事を楽しみたい",
+        start_at=datetime(2026, 8, 6, 10, 0),
+        end_at=datetime(2026, 8, 6, 20, 0),
+        travel_modes={TravelMode.CAR},
+        interests={"view", "food"},
+        recommendation_seed=123,
+    )
+    previous_itinerary = service._planner.plan(request)
+    targets = [item for item in previous_itinerary.items if item.kind == "visit"][:2]
+    names = "と".join(item.spot.name for item in targets)
+
+    result = service.replan(
+        ReplanRequest(
+            request=request,
+            update_message=f"{names}を別の場所に変えて、夕食は肉料理にしてください",
+            previous_itinerary=previous_itinerary,
+        )
+    )
+
+    current_visit_ids = {item.spot.id for item in result.itinerary.items if item.kind == "visit"}
+    assert all(item.spot.id not in current_visit_ids for item in targets)
+    assert {item.spot.id for item in targets} <= result.request.excluded_spot_ids
+    assert result.request.required_meal_tags == {"meat"}
+
+
 def test_replan_swaps_out_a_visit_when_an_alternative_is_selected() -> None:
     service = TripService()
     request = TripRequest(
