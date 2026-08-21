@@ -307,6 +307,8 @@ describe("App", () => {
       expect.stringContaining("/api/conversations/replan"),
       expect.objectContaining({ body: expect.stringContaining('"previous_itinerary"') }),
     ));
+    const sentBody = JSON.parse((fetchMock.mock.lastCall?.[1] as RequestInit).body as string);
+    expect(sentBody.previous_itinerary.excluded).toEqual([]);
     expect(screen.getAllByRole("heading", { name: "天都山展望台" })).not.toHaveLength(0);
   });
 

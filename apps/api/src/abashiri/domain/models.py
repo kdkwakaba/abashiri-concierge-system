@@ -164,7 +164,7 @@ class ItineraryItem(BaseModel):
 class Itinerary(BaseModel):
     items: list[ItineraryItem]
     alternatives: list[ItineraryItem]
-    excluded: list[ExcludedCandidate]
+    excluded: list[ExcludedCandidate] = Field(default_factory=list)
     total_cost_yen: int
     summary: str
     assumptions: list[str]

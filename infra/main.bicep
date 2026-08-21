@@ -29,7 +29,7 @@ param acrSkuName string = 'Basic'
 
 param apiCorsOrigins string = 'http://localhost:5173'
 @minValue(1024)
-param maxRequestBytes int = 16384
+param maxRequestBytes int = 262144
 @minValue(1)
 param rateLimitRequests int = 60
 @minValue(1)

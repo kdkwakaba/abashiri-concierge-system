@@ -262,7 +262,9 @@ export function App() {
           request: requestSnapshot,
           update_message: updateMessageSnapshot,
           replacement_spot_id: replacementSpotIdSnapshot,
-          previous_itinerary: itinerarySnapshot ?? undefined,
+          previous_itinerary: itinerarySnapshot
+            ? { ...itinerarySnapshot, excluded: [] }
+            : undefined,
         }),
       });
       if (!response.ok) {

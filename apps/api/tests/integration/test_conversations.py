@@ -124,6 +124,25 @@ def test_conversation_replan_returns_the_same_display_contract() -> None:
     assert body["diff"]["agent_recommendations"][0]["agent"] == "weather_safety"
 
 
+def test_conversation_replan_accepts_a_previous_itinerary_without_excluded_candidates() -> None:
+    initial = client.post(
+        "/api/conversations", json={"message": "景色と食事を楽しみたいです"}
+    ).json()
+    itinerary = {**initial["itinerary"], "excluded": []}
+
+    response = client.post(
+        "/api/conversations/replan",
+        json={
+            "request": initial["request"],
+            "update_message": "海鮮以外の食事にしてください",
+            "previous_itinerary": itinerary,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["itinerary"]["items"]
+
+
 def test_conversation_returns_bad_gateway_when_foundry_extraction_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
