@@ -47,8 +47,10 @@ class VisitAbashiriProvider:
                 if not permalink or not name:
                     continue
                 hours, duration_minutes, coordinates = self._listing_details(permalink)
-                if category == "meal" and hours is None:
-                    logger.warning("Skipping meal listing without verified hours: %s", name)
+                if category in {"meal", "play"} and hours is None:
+                    logger.warning(
+                        "Skipping %s listing without verified hours: %s", category, name
+                    )
                     continue
                 spot_id = f"visit-abashiri-{category}-{permalink.rsplit('/', 1)[-1][:-5]}"
                 if spot_id in seen_ids:

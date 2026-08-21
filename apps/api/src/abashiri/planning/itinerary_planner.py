@@ -19,6 +19,7 @@ from abashiri.planning.policy import (
     CAR_SPEED_KMH,
     DAILY_END_HOUR,
     DEFAULT_MEAL_PRICE_PER_PERSON_YEN,
+    EXPERIENCE_INTEREST,
     IZAKAYA_MEAL_MINUTES,
     MAX_VISITS_PER_DAY,
     MINIMUM_VISIT_MINUTES,
@@ -69,10 +70,15 @@ class ItineraryPlanner:
                 matched = self._longest_common_substring(name, normalized_message)
                 if len(matched) < min(self._MIN_PARTIAL_NAME_MATCH, len(name)):
                     continue
+                if not name.startswith(matched) and not name.endswith(matched):
+                    continue
             if sum(matched in candidate for candidate in names) > 1:
                 continue
             matches.append((normalized_message.index(matched), spot.id))
         return [spot_id for _, spot_id in sorted(matches)]
+
+    def is_meal_spot(self, spot_id: str) -> bool:
+        return any(spot.id == spot_id and "food" in spot.categories for spot in self._spots)
 
     @staticmethod
     def _longest_common_substring(left: str, right: str) -> str:
@@ -835,6 +841,8 @@ class ItineraryPlanner:
             return "訪問済みのため除外しました"
         if spot.id in request.excluded_spot_ids:
             return "旅程から外すご希望がありました"
+        if "activity" in spot.categories and EXPERIENCE_INTEREST not in request.interests:
+            return "体験を希望された場合にご提案します"
         if spot.id in (exempt_meal_spot_ids or set()):
             return None
         if spot.meal_tags & request.avoided_meal_tags:

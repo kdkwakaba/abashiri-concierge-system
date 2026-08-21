@@ -100,6 +100,11 @@ def test_visit_abashiri_provider_limits_live_drift_ice_activities_to_winter(
         ]
 
     monkeypatch.setattr(VisitAbashiriProvider, "_fetch_catalog", staticmethod(fake_fetch))
+    monkeypatch.setattr(
+        VisitAbashiriProvider,
+        "_fetch_text",
+        staticmethod(lambda _: "営業時間 9:00～16:00"),
+    )
 
     spots = VisitAbashiriProvider().list_spots()
     activity = next(spot for spot in spots if "activity" in spot.categories)

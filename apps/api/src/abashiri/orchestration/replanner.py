@@ -76,6 +76,13 @@ class Replanner:
             replan_request.update_message,
             replan_request.replacement_spot_id,
         )
+        changes_meals = bool(
+            avoid_tags or required_tags or requested_terms or extracted.requested_meal_periods
+        )
+        if removed_spot_ids and not changes_meals:
+            named_spot_ids = [
+                spot_id for spot_id in named_spot_ids if not self._planner.is_meal_spot(spot_id)
+            ]
         preferred_spot_id = (
             replan_request.replacement_spot_id
             or next(

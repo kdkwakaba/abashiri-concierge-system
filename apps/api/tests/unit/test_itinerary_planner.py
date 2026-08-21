@@ -593,6 +593,49 @@ def test_planner_estimates_a_meal_after_three_visits() -> None:
     assert itinerary.total_cost_yen == 3000
 
 
+def test_planner_offers_activities_only_when_experiences_are_requested() -> None:
+    activity = Spot(
+        id="live-activity",
+        name="流氷クルーズ体験",
+        description="砕氷船の体験です。",
+        categories={"activity", "unique experiences"},
+        open_time=time(9, 0),
+        close_time=time(12, 0),
+        visit_minutes=90,
+        price_yen=4000,
+        latitude=44.021,
+        longitude=144.2549,
+        source=Source(
+            name="テスト",
+            url="https://example.com",
+            retrieved_at=datetime(2026, 8, 6, 9, 0),
+        ),
+    )
+    planner = ItineraryPlanner([activity])
+
+    def plan_with(interests: set[str]) -> object:
+        return planner.plan(
+            TripRequest(
+                message="観光したい",
+                start_at=datetime(2026, 8, 6, 10, 0),
+                end_at=datetime(2026, 8, 6, 18, 0),
+                travel_modes={TravelMode.CAR},
+                interests=interests,
+                recommendation_seed=3,
+            )
+        )
+
+    without_experiences = plan_with({"view"})
+    with_experiences = plan_with({"view", "unique experiences"})
+
+    assert all(item.spot.id != activity.id for item in without_experiences.items)
+    assert any(
+        candidate.spot_id == activity.id and "体験" in candidate.reason
+        for candidate in without_experiences.excluded
+    )
+    assert all(candidate.spot_id != activity.id for candidate in with_experiences.excluded)
+
+
 def test_planner_finds_every_spot_named_in_one_message() -> None:
     planner = ItineraryPlanner(list_spots())
 
