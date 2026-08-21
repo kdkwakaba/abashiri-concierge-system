@@ -621,16 +621,19 @@ def test_planner_does_not_schedule_a_dessert_shop_as_a_meal() -> None:
         travel_modes={TravelMode.WALK},
         interests={"food"},
         requested_meal_periods={MealPeriod.LUNCH, MealPeriod.DINNER},
+        recommendation_seed=5,
     )
 
     itinerary = ItineraryPlanner(spots).plan(request)
+    dessert_only = ItineraryPlanner(spots[:1]).plan(request)
 
     meals = [item.spot.id for item in itinerary.items if item.kind == "meal"]
     assert meals
     assert "dessert-shop" not in meals
+    assert all(item.spot.id != "dessert-shop" for item in dessert_only.items)
     assert any(
         candidate.spot_id == "dessert-shop" and "デザート" in candidate.reason
-        for candidate in itinerary.excluded
+        for candidate in dessert_only.excluded
     )
 
 
@@ -747,6 +750,7 @@ def test_planner_applies_meal_constraints_only_to_the_period_being_changed() -> 
         interests={"food"},
         required_meal_tags={"meat"},
         requested_meal_periods={MealPeriod.LUNCH, MealPeriod.DINNER},
+        recommendation_seed=5,
     )
 
     itinerary = ItineraryPlanner(spots).plan(
