@@ -593,6 +593,45 @@ def test_planner_estimates_a_meal_after_three_visits() -> None:
     assert itinerary.total_cost_yen == 3000
 
 
+def test_planner_does_not_schedule_a_bar_for_lunch() -> None:
+    def restaurant(spot_id: str, name: str) -> Spot:
+        return Spot(
+            id=spot_id,
+            name=name,
+            description=f"{name}です。",
+            categories={"food"},
+            open_time=time(11, 0),
+            close_time=time(23, 0),
+            visit_minutes=60,
+            price_yen=1500,
+            latitude=44.0206,
+            longitude=144.2697,
+            source=Source(
+                name="テスト",
+                url="https://example.com",
+                retrieved_at=datetime(2026, 8, 6, 9, 0),
+            ),
+        )
+
+    request = TripRequest(
+        message="昼食を食べたい",
+        start_at=datetime(2026, 8, 6, 11, 0),
+        end_at=datetime(2026, 8, 6, 15, 0),
+        travel_modes={TravelMode.WALK},
+        interests={"food"},
+        requested_meal_periods={MealPeriod.LUNCH},
+        recommendation_seed=5,
+    )
+
+    itinerary = ItineraryPlanner([restaurant("bar", "BAR オホーツク")]).plan(request)
+
+    assert all(item.kind != "meal" for item in itinerary.items)
+    assert any(
+        candidate.spot_id == "bar" and "ランチ営業" in candidate.reason
+        for candidate in itinerary.excluded
+    )
+
+
 def test_planner_does_not_schedule_a_dessert_shop_as_a_meal() -> None:
     def restaurant(spot_id: str, name: str) -> Spot:
         return Spot(
@@ -630,11 +669,7 @@ def test_planner_does_not_schedule_a_dessert_shop_as_a_meal() -> None:
     meals = [item.spot.id for item in itinerary.items if item.kind == "meal"]
     assert meals
     assert "dessert-shop" not in meals
-    assert all(item.spot.id != "dessert-shop" for item in dessert_only.items)
-    assert any(
-        candidate.spot_id == "dessert-shop" and "デザート" in candidate.reason
-        for candidate in dessert_only.excluded
-    )
+    assert all(item.kind != "meal" for item in dessert_only.items)
 
 
 def test_planner_offers_activities_only_when_experiences_are_requested() -> None:

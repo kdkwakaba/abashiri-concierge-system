@@ -34,23 +34,42 @@ class ItineraryPlanner:
         "スイーツ",
         "デザート",
         "ケーキ",
-        "洋菓子",
-        "和菓子",
-        "菓子店",
+        "菓子",
+        "パティスリー",
         "アイス",
         "ソフトクリーム",
+        "ジェラート",
         "パフェ",
         "ドーナツ",
         "クレープ",
+        "シュークリーム",
         "甘味",
-        "ジェラート",
         "プリン",
         "タルト",
+        "チョコレート",
+        "大福",
+        "団子",
+        "饅頭",
+        "たい焼き",
+        "かき氷",
         "dessert",
         "sweets",
         "ice cream",
         "patisserie",
+        "confection",
     )
+    _BAR_KEYWORDS = (
+        "スナック",
+        "パブ",
+        "ラウンジ",
+        "ビアホール",
+        "カクテル",
+        "酒場",
+        "立ち飲み",
+        "pub",
+        "lounge",
+    )
+    _BAR_PATTERN = re.compile(r"バー(?!ガー|ベキュー|ボン)|\bbar\b", re.IGNORECASE)
     _THEME_PRIORITY = (
         "museum",
         "art",
@@ -65,6 +84,7 @@ class ItineraryPlanner:
         "photography",
         "view",
         "nature",
+        "food",
     )
 
     def __init__(
@@ -146,8 +166,12 @@ class ItineraryPlanner:
             else:
                 candidates.append(spot)
 
-        meal_candidates = [spot for spot in candidates if "food" in spot.categories]
-        candidates = [spot for spot in candidates if "food" not in spot.categories]
+        meal_candidates = [
+            spot
+            for spot in candidates
+            if "food" in spot.categories and not self._is_dessert_shop(spot)
+        ]
+        candidates = [spot for spot in candidates if spot not in meal_candidates]
         randomizer.shuffle(candidates)
         randomizer.shuffle(meal_candidates)
         candidates.sort(
@@ -558,6 +582,10 @@ class ItineraryPlanner:
                     if not any(candidate.spot_id == spot.id for candidate in excluded):
                         excluded.append(self._excluded(spot, "食事ではなくデザート中心の店です"))
                     continue
+                if target.hour < 15 and not self._serves_lunch(spot):
+                    if not any(candidate.spot_id == spot.id for candidate in excluded):
+                        excluded.append(self._excluded(spot, "ランチ営業を行っていません"))
+                    continue
                 if require_substantial_meal and not self._is_substantial_meal(spot):
                     if not any(candidate.spot_id == spot.id for candidate in excluded):
                         excluded.append(self._excluded(spot, "夕食向けの食事を提供していません"))
@@ -690,12 +718,23 @@ class ItineraryPlanner:
 
     @classmethod
     def _is_dessert_shop(cls, spot: Spot) -> bool:
-        attributes = {value.casefold() for value in spot.categories | spot.meal_tags}
-        name = spot.name.casefold()
         return any(
-            keyword in name or any(keyword in value for value in attributes)
+            keyword in text
+            for text in cls._meal_classification_texts(spot)
             for keyword in cls._DESSERT_KEYWORDS
         )
+
+    @classmethod
+    def _serves_lunch(cls, spot: Spot) -> bool:
+        texts = cls._meal_classification_texts(spot)
+        if any(keyword in text for text in texts for keyword in cls._BAR_KEYWORDS):
+            return False
+        return not any(cls._BAR_PATTERN.search(text) for text in texts)
+
+    @staticmethod
+    def _meal_classification_texts(spot: Spot) -> tuple[str, ...]:
+        attributes = spot.categories | spot.meal_tags
+        return (spot.name.casefold(), *(value.casefold() for value in attributes))
 
     @staticmethod
     def _matches_requested_meal_terms(spot: Spot, terms: set[str]) -> bool:

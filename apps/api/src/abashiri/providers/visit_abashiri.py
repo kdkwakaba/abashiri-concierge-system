@@ -60,13 +60,17 @@ class VisitAbashiriProvider:
                     category, name, listing.get("spotHeading", "").strip()
                 )
                 listing_text = f"{name} {description} {listing.get('spotGenre', '')}"
-                meal_tags = self._meal_tags(f"{name} {description} {listing.get('spotGenre', '')}")
+                meal_tags = self._meal_tags(listing_text)
                 spots.append(
                     Spot(
                         id=spot_id,
                         name=name,
                         description=description,
-                        categories={category_name, secondary_category},
+                        categories={
+                            category_name,
+                            secondary_category,
+                            *self._genre_tags(listing.get("spotGenre", "")),
+                        },
                         open_time=hours[0] if hours else time(9, 0),
                         close_time=hours[1] if hours else time(17, 0),
                         visit_minutes=duration_minutes or visit_minutes,
@@ -153,6 +157,15 @@ class VisitAbashiriProvider:
             f"{VisitAbashiriProvider._base_url}/js/spot/{category}.json"
         )
         return data if isinstance(data, list) else []
+
+    @staticmethod
+    def _genre_tags(genre: str) -> set[str]:
+        """Keep the listing genre so planning can tell bars and sweet shops apart."""
+        return {
+            token
+            for token in (part.strip().casefold() for part in re.split(r"[、,/／・\s]+", genre))
+            if 0 < len(token) <= 20
+        }
 
     @staticmethod
     def _meal_tags(text: str) -> set[str]:
