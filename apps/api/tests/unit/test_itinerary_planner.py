@@ -593,6 +593,47 @@ def test_planner_estimates_a_meal_after_three_visits() -> None:
     assert itinerary.total_cost_yen == 3000
 
 
+def test_planner_does_not_schedule_a_dessert_shop_as_a_meal() -> None:
+    def restaurant(spot_id: str, name: str) -> Spot:
+        return Spot(
+            id=spot_id,
+            name=name,
+            description=f"{name}です。",
+            categories={"food"},
+            open_time=time(10, 0),
+            close_time=time(21, 0),
+            visit_minutes=60,
+            price_yen=1500,
+            latitude=44.0206,
+            longitude=144.2697,
+            source=Source(
+                name="テスト",
+                url="https://example.com",
+                retrieved_at=datetime(2026, 8, 6, 9, 0),
+            ),
+        )
+
+    spots = [restaurant("dessert-shop", "網走スイーツ工房"), restaurant("diner", "定食やまなみ")]
+    request = TripRequest(
+        message="昔食べたい",
+        start_at=datetime(2026, 8, 6, 11, 0),
+        end_at=datetime(2026, 8, 6, 21, 0),
+        travel_modes={TravelMode.WALK},
+        interests={"food"},
+        requested_meal_periods={MealPeriod.LUNCH, MealPeriod.DINNER},
+    )
+
+    itinerary = ItineraryPlanner(spots).plan(request)
+
+    meals = [item.spot.id for item in itinerary.items if item.kind == "meal"]
+    assert meals
+    assert "dessert-shop" not in meals
+    assert any(
+        candidate.spot_id == "dessert-shop" and "デザート" in candidate.reason
+        for candidate in itinerary.excluded
+    )
+
+
 def test_planner_offers_activities_only_when_experiences_are_requested() -> None:
     activity = Spot(
         id="live-activity",

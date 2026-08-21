@@ -46,7 +46,7 @@ class VisitAbashiriProvider:
                 name = listing.get("spotName", "").strip()
                 if not permalink or not name:
                     continue
-                hours, duration_minutes, coordinates = self._listing_details(permalink)
+                hours, duration_minutes, coordinates = self._listing_details(category, permalink)
                 if category in {"meal", "play"} and hours is None:
                     logger.warning(
                         "Skipping %s listing without verified hours: %s", category, name
@@ -87,24 +87,31 @@ class VisitAbashiriProvider:
         return spots
 
     def _listing_details(
-        self, permalink: str
+        self, category: str, permalink: str
     ) -> tuple[tuple[time, time] | None, int | None, tuple[float, float] | None]:
         try:
             page = self._fetch_text(f"{self._base_url}{permalink}")
         except OSError as error:
             logger.warning("Unable to load Visit Abashiri listing details %s: %s", permalink, error)
             return None, None, None
-        return self._parse_hours(page), self._parse_duration_minutes(page), (
+        return self._parse_hours(page, category), self._parse_duration_minutes(page), (
             self._parse_coordinates(page)
         )
 
     @staticmethod
-    def _parse_hours(page: str) -> tuple[time, time] | None:
+    def _parse_hours(page: str, category: str = "meal") -> tuple[time, time] | None:
         text = unescape(re.sub(r"<[^>]+>", " ", page))
+        # Restaurant pages often quote nearby facility hours, so only trust serving hours.
+        labels = (
+            r"営業時間|営業|ランチ営業|ランチタイム|Business hours"
+            if category == "meal"
+            else (
+                r"営業時間|開館時間|開園時間|受付時間|利用時間|運航時間|体験時間"
+                r"|Business hours|Opening hours|Hours"
+            )
+        )
         match = re.search(
-            r"(?:営業時間|開館時間|開園時間|受付時間|受付時間|利用時間|運航時間|体験時間"
-            r"|Business hours|Opening hours|Hours)\s*"
-            r"(\d{1,2}:\d{2})\s*[～〜~-]\s*(\d{1,2}:\d{2})",
+            rf"(?:{labels})\s*(\d{{1,2}}:\d{{2}})\s*[～〜~-]\s*(\d{{1,2}}:\d{{2}})",
             text,
             re.IGNORECASE,
         )

@@ -30,6 +30,27 @@ from abashiri.providers.transit_timetable import TransitTimetableProvider
 
 class ItineraryPlanner:
     _MIN_PARTIAL_NAME_MATCH = 2
+    _DESSERT_KEYWORDS = (
+        "スイーツ",
+        "デザート",
+        "ケーキ",
+        "洋菓子",
+        "和菓子",
+        "菓子店",
+        "アイス",
+        "ソフトクリーム",
+        "パフェ",
+        "ドーナツ",
+        "クレープ",
+        "甘味",
+        "ジェラート",
+        "プリン",
+        "タルト",
+        "dessert",
+        "sweets",
+        "ice cream",
+        "patisserie",
+    )
     _THEME_PRIORITY = (
         "museum",
         "art",
@@ -533,6 +554,10 @@ class ItineraryPlanner:
         shuffled_candidates.sort(key=lambda spot: spot.id == preferred_spot_id, reverse=True)
         for spot in shuffled_candidates:
             if pinned_spot_id is None:
+                if self._is_dessert_shop(spot):
+                    if not any(candidate.spot_id == spot.id for candidate in excluded):
+                        excluded.append(self._excluded(spot, "食事ではなくデザート中心の店です"))
+                    continue
                 if require_substantial_meal and not self._is_substantial_meal(spot):
                     if not any(candidate.spot_id == spot.id for candidate in excluded):
                         excluded.append(self._excluded(spot, "夕食向けの食事を提供していません"))
@@ -661,6 +686,15 @@ class ItineraryPlanner:
         light_meal_keywords = ("軽食", "パン", "ベーカリー", "bakery", "cafe", "カフェ")
         return not any(
             keyword in attributes or keyword in description for keyword in light_meal_keywords
+        )
+
+    @classmethod
+    def _is_dessert_shop(cls, spot: Spot) -> bool:
+        attributes = {value.casefold() for value in spot.categories | spot.meal_tags}
+        name = spot.name.casefold()
+        return any(
+            keyword in name or any(keyword in value for value in attributes)
+            for keyword in cls._DESSERT_KEYWORDS
         )
 
     @staticmethod
